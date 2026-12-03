@@ -18,7 +18,7 @@
 
 구현자와 별도의 리뷰 에이전트에게 변경 범위와 계획을 제공한다. 실제로 발생 가능한 오류, 모달 중첩, 타이머/리스너 정리, 중복 결제·날짜 진행, 공유 컴포넌트 회귀를 검토하게 한다. 발견한 문제는 수정하고 관련 검증을 다시 실행한다.
 
-Claude Code에서는 이 리뷰를 [codex-review.md](codex-review.md)의 UI 리뷰 절차로 Codex에 위임한다. 6절에서 찍은 대표 화면 × viewport 스크린샷(`<screen>-<viewport>.png`)을 코드 diff와 함께 첨부해 시각 결함도 리뷰하게 한다. 화면 실행·조작·캡처는 Codex가 아니라 Claude 측이 수행하며, 리뷰 지적 수정 후에는 스크린샷을 다시 찍어 재리뷰한다.
+Claude Code에서는 이 리뷰를 설정 `reviewer`에 따라 [codex-review.md](codex-review.md)의 UI 리뷰 절차로 수행한다. `reviewer=codex`(기본)이면 Codex가 `--ui-run`으로 앱을 띄우고 헤드리스 브라우저로 조작해 대표 화면 × viewport 스크린샷(`<screen>-<viewport>.png`)을 찍은 뒤 코드 diff와 함께 리뷰한다. Codex 실행 환경이 화면 실행을 막으면 Claude 측이 6절 방식으로 찍은 스크린샷을 `--image`로 넘긴다. `reviewer=claude`이면 Claude 측이 화면 실행·캡처와 리뷰를 맡는다. 어느 쪽이든 리더가 스크린샷을 직접 확인하고, 리뷰 지적 수정 후에는 스크린샷을 다시 찍어 재리뷰한다.
 
 ## 6. 실제 검증과 수정 반복
 

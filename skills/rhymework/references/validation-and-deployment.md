@@ -10,7 +10,7 @@ Task 배정 전에 실행할 명령, 환경, 관찰할 결과를 TEST_STRATEGY/T
 
 기존 여러 화면 UI 작업의 독립 리뷰를 유지한다. Authentication/Authorization, RBAC/IAM/IRSA, raw script execution, network policy, compiler/state machine, DB migration, infrastructure는 위험에 맞는 별도 reviewer를 둔다. ADVANCED/high 후보로 구현했다면 별도 ADVANCED/high reviewer, 프로젝트 전체 최종 리뷰는 PREMIUM/high를 우선하되 실제 모델 지원을 따른다.
 
-Claude Code에서 실행할 때 모든 독립 리뷰는 [codex-review.md](codex-review.md)에 따라 reviewer 서브에이전트가 Codex에 위임하고 결과를 검증해 보고한다. 위의 tier 권장은 Codex effort(high, CRITICAL은 xhigh 가능)와 reviewer 서브에이전트 선택에 적용한다. Codex 리뷰 산출물 경로와 verdict를 검증 증거로 남긴다.
+Claude Code에서 실행할 때 모든 독립 리뷰는 설정 `reviewer`를 따른다. `codex`(기본)이면 [codex-review.md](codex-review.md)에 따라 reviewer 서브에이전트가 Codex에 위임하고 결과를 검증해 보고한다. `claude`이면 구현자와 다른 Claude reviewer 서브에이전트가 같은 체크리스트로 직접 리뷰한다. 위의 tier 권장은 Codex effort(high, CRITICAL은 xhigh 가능)와 reviewer 서브에이전트 선택에 적용한다. 리뷰 산출물 경로, 사용한 리뷰어, verdict를 검증 증거로 남긴다.
 
 리뷰어는 먼저 bug, missing test, security risk, contract violation, race, integration/operational risk를 찾는다. 전체 코드를 다시 작성하지 않는다. 리더가 지적을 Task/수정에 연결하고 관련 검증 후 닫는다. 실제 reviewer가 없으면 독립 리뷰를 실행했다고 보고하지 않는다.
 

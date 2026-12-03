@@ -2,13 +2,25 @@
 
 Claude Code에서 실행할 때 Rhymework의 **모든 리뷰**(계획·아키텍처 검토, Task 코드 리뷰, UI 리뷰, 통합·최종 리뷰)는 이 절차를 따른다. 구현 모델과 다른 모델이 1차 리뷰를 하게 하여 같은 모델의 맹점이 겹치지 않게 하는 것이 목적이다. Codex 런타임에서 Rhymework를 실행할 때는 이 문서를 적용하지 않고 기존 네이티브 reviewer 절차를 사용한다.
 
+## 리뷰어 설정
+
+리뷰 전에 리더가 스킬 설정 `reviewer`를 확인한다.
+
+```sh
+python3 <skill>/scripts/skill_config.py --project <repo> --get reviewer   # codex | claude
+```
+
+- `codex`(기본): 아래 절차 전체를 따른다.
+- `claude`: Codex를 호출하지 않는다. 역할·handoff·산출물 디렉터리·diff 고정·프롬프트 작성(2–4단계)·판정·보고 형식은 같게 하되, 5단계 대신 reviewer 서브에이전트가 채운 프롬프트를 체크리스트로 삼아 직접 리뷰하고 `review.md`에 finding을 `source: reviewer`로 적는다. UI 리뷰의 화면 실행·스크린샷은 리더 또는 UI 검증 agent가 [ui-workflow.md](ui-workflow.md)대로 한다. 이 경우는 "대체 경로"가 아니라 설정에 따른 정상 경로이므로 "Codex 리뷰 미실행"으로 기록하지 않고 `reviewer=claude (출처)`를 기록한다.
+- 사용자가 대화에서 리뷰어를 지정하면 설정보다 우선한다.
+
 리뷰가 없는 Lightweight 작업에 리뷰를 새로 추가하지는 않는다. 기존 절차가 리뷰를 요구하는 곳의 리뷰어를 Codex 위임으로 바꾸는 것이다.
 
 ## 역할
 
 - **리더**: 리뷰 대상·범위·검증 증거를 정하고 reviewer 서브에이전트를 하나 띄운다. 결과를 받아 수정 Task로 연결한다.
 - **Reviewer 서브에이전트** (`Agent` 도구, 구현자와 다른 agent): 리뷰 패킷을 만들고 Codex를 실행한 뒤 지적을 검증하여 리더에게 정리해 보고한다. 직접 코드를 고치지 않는다.
-- **Codex** (`codex exec`, read-only sandbox): 상세 프롬프트에 따라 1차 리뷰를 하고 구조화된 JSON을 반환한다.
+- **Codex** (`codex exec`, 기본 read-only sandbox, UI 실행 리뷰만 `--ui-run` full access): 상세 프롬프트에 따라 1차 리뷰를 하고 구조화된 JSON을 반환한다.
 
 같은 Task에 리뷰가 여러 번 필요하면(수정 후 재리뷰) 가능하면 같은 reviewer 서브에이전트를 재사용한다.
 
@@ -21,7 +33,7 @@ Claude Code에서 실행할 때 Rhymework의 **모든 리뷰**(계획·아키텍
 - 읽을 문서: 계획·ARCHITECTURE·계약·TEST_STRATEGY·적용되는 AGENTS/CLAUDE.md
 - 구현자 보고 요약과 남은 불확실성
 - 리더가 확보한 검증 증거(명령·결과·로그 경로)
-- UI 리뷰: 리더 또는 UI 검증 agent가 찍은 스크린샷 경로(`<screen>-<viewport>.png`)와 디자인 기준 문서
+- UI 리뷰: 앱 실행 명령·포트·대표 화면과 조작 시나리오·지원 viewport·디자인 기준 문서. Claude 측이 이미 찍은 스크린샷이 있으면 그 경로(`<screen>-<viewport>.png`)
 - 리뷰 산출물 디렉터리(아래 참고)
 
 ## Reviewer 절차
@@ -33,7 +45,7 @@ Claude Code에서 실행할 때 Rhymework의 **모든 리뷰**(계획·아키텍
 5. **실행**:
    ```sh
    <skill>/scripts/codex_review.sh --repo <repo> --prompt <dir>/prompt.md --out <dir> \
-     [--image <dir>/shots/home-375.png ...] [--effort high]
+     [--ui-run] [--image <dir>/shots/home-375.png ...] [--effort high]
    ```
    기본 effort는 high, CRITICAL 범위(아키텍처·보안·최종 릴리즈 리뷰)는 `--effort xhigh`를 쓸 수 있다. 수 분이 걸리므로 Bash 타임아웃을 최대(600000ms)로 주거나 백그라운드로 실행해 완료를 기다린다. 타임아웃이 나면 범위를 나눠 다시 실행한다.
 6. **지적 검증**: `codex-result.json`의 각 finding을 실제 코드·문서·스크린샷에서 확인하고 판정한다.
@@ -59,14 +71,18 @@ Claude Code에서 실행할 때 Rhymework의 **모든 리뷰**(계획·아키텍
 
 ## UI 리뷰
 
-Codex는 read-only sandbox에서 비대화식으로 돌기 때문에 개발 서버를 띄우거나 브라우저를 조작해 스크린샷을 찍는 일은 맡기지 않는다. 화면 실행·조작·캡처는 기존 [ui-workflow.md](ui-workflow.md)대로 Claude 측(리더 또는 UI 검증 agent)이 하고, 그 결과물을 Codex에 넘긴다.
+`reviewer=codex`이면 Codex가 화면 실행부터 맡는다(`--ui-run`). 이 모드는 Codex를 `danger-full-access` sandbox로 실행해 개발 서버 bind와 헤드리스 Chromium을 허용한다. read-only/workspace-write sandbox에서는 macOS에서 서버 bind와 Chromium 실행이 막힌다.
 
-- 코드 리뷰: UI 관련 diff를 Review kind `ui`로 리뷰한다.
-- 시각 리뷰: 대표 화면 × 지원 viewport 스크린샷을 `--image`로 첨부한다. 파일명은 `<screen>-<viewport>.png`로 하고 프롬프트의 "Attached screenshots"에 각 이미지가 무엇인지 적는다. 조작 전후 비교가 필요하면 `before`/`after`를 파일명에 넣는다.
+- 프롬프트의 "UI run" 절에 실행 명령, `0.0.0.0` 또는 `127.0.0.1`의 빈 포트, 대표 화면 × viewport, 조작 시나리오와 기대 결과를 적는다. 스크린샷은 `<review-dir>/shots/<screen>-<viewport>.png`(조작 전후는 `before`/`after`)로 저장하게 한다.
+- 브라우저는 프로젝트에 이미 있는 Playwright 등 설치된 도구를 쓰게 한다. 패키지 설치·배포·외부 네트워크 호출·소스 수정은 금지하고, 띄운 서버·브라우저는 종료하게 한다.
+- `--ui-run`은 실행 전후 추적 파일 상태를 비교해 달라지면 exit 6으로 실패한다. 이때 reviewer는 `git status`/`git diff`로 변경을 확인하고 리더에게 알린다. 다른 agent가 같은 작업 트리를 동시에 수정 중이면 오탐이 날 수 있으므로 그 경우 결과를 리더가 판단한다. 리뷰 끝에 포트가 남아 있으면(`lsof -i :<port>`) reviewer가 정리한다.
+- 앱을 띄울 수 없으면(필요한 secret·외부 서비스·장치 등) Claude 측이 [ui-workflow.md](ui-workflow.md)대로 찍은 스크린샷을 `--image`로 첨부해 read-only로 리뷰한다. 프롬프트의 "Attached screenshots"에 각 이미지가 무엇인지 적는다.
 - Codex의 시각 지적도 reviewer가 스크린샷을 직접 보고 판정한다. 최종 시각 확인 책임은 여전히 리더에게 있다.
+
+`reviewer=claude`이면 화면 실행·조작·캡처는 [ui-workflow.md](ui-workflow.md)대로 Claude 측이 하고 reviewer 서브에이전트가 코드와 스크린샷을 직접 리뷰한다.
 
 ## 대체 경로
 
-Codex CLI가 없거나, 인증 실패·쿼터 초과·타임아웃 반복·잘못된 결과(exit 3/4/5)가 나면 reviewer 서브에이전트가 같은 프롬프트와 체크리스트로 직접 리뷰한다. 이때 보고서와 PROGRESS에 "Codex 리뷰 미실행(사유) — Claude reviewer로 대체"를 명시한다. Codex 리뷰를 실행했다고 보고하지 않는다.
+`reviewer=codex`인데 Codex CLI가 없거나, 인증 실패·쿼터 초과·타임아웃 반복·잘못된 결과(exit 3/4/5)가 나면 reviewer 서브에이전트가 같은 프롬프트와 체크리스트로 직접 리뷰한다. 이때 보고서와 PROGRESS에 "Codex 리뷰 미실행(사유) — Claude reviewer로 대체"를 명시한다. Codex 리뷰를 실행했다고 보고하지 않는다.
 
 다음 경우에는 Codex로 코드를 보내지 않고 대체 경로를 쓴다: 사용자나 프로젝트 지침(AGENTS/CLAUDE.md, 보안 정책)이 외부 AI 서비스로의 코드 전송을 금지하는 경우, 리뷰 범위에 제거할 수 없는 secret이 포함된 경우.

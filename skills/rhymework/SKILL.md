@@ -17,8 +17,29 @@ Claude Code에서 실행할 때만 적용한다(Codex에서는 이 절을 건너
 - `executor`, `architect`, `critic` 등은 작업 책임이다. Codex 전용 `agent_type`, `fork_turns`, `functions.exec`, `collaboration.*`를 Claude에 실제 존재하는 도구/인자로 가정하지 않는다. 읽기·쓰기·검색·셸·진척 도구도 현재 제공되는 도구를 사용한다.
 - 모델은 기본적으로 현재 Claude 모델을 상속한다. 작업 난이도와 모델 선택을 기록하되, 별도 선택이 필요하고 실제 지원될 때만 Claude 모델을 사용한다. 참고 문서의 Luna/Terra/Sol/Astra와 GPT 모델명은 논리적 tier 예시이지 Claude의 실행 모델명이 아니다. 지원하지 않는 reasoning effort 인자를 전달하거나 전역 모델 설정을 바꾸지 않는다.
 - OMX/team/tmux 런타임은 실제 설치·사용 가능할 때만 사용한다. 필수가 아니며 없으면 네이티브 서브에이전트나 직접 실행으로 같은 소유권·검증 절차를 수행한다. 계획 위치는 기존 저장소 관례를 우선하고, OMX를 사용하지 않는 저장소에서는 `docs/plans/`를 사용한다.
-- **리뷰는 Codex에 위임한다.** 계획·아키텍처 검토, Task 코드 리뷰, UI 리뷰, 통합·최종 리뷰 등 이 스킬의 모든 리뷰는 구현자와 다른 reviewer 서브에이전트가 상세 프롬프트를 만들어 `codex exec`(read-only)로 1차 리뷰를 받고, 지적을 직접 검증해 리더에게 정리해 보고한다. 리뷰가 필요할 때 [codex-review.md](references/codex-review.md)를 읽는다. Codex를 쓸 수 없거나 코드 외부 전송이 금지되면 Claude reviewer로 대체하고 그 사실을 기록한다.
+- **스킬 설정(`.config`)을 먼저 읽는다.** 작업 시작 시 `python3 <skill>/scripts/skill_config.py --project <repo>`로 설정값을 확인한다(아래 "스킬 설정" 절).
+- **리뷰어는 설정 `reviewer`를 따른다.** 계획·아키텍처 검토, Task 코드 리뷰, UI 리뷰, 통합·최종 리뷰 등 이 스킬의 모든 리뷰에 적용한다.
+  - `reviewer=codex`(기본): 구현자와 다른 reviewer 서브에이전트가 상세 프롬프트를 만들어 `codex exec`로 1차 리뷰를 받고, 지적을 직접 검증해 리더에게 정리해 보고한다. 리뷰가 필요할 때 [codex-review.md](references/codex-review.md)를 읽는다. Codex를 쓸 수 없거나 코드 외부 전송이 금지되면 Claude reviewer로 대체하고 그 사실을 기록한다.
+  - `reviewer=claude`: Codex를 호출하지 않고 구현자와 다른 Claude reviewer 서브에이전트가 같은 프롬프트 체크리스트([codex-review-prompt.md](templates/codex-review-prompt.md))와 판정 형식으로 직접 리뷰한다. UI 리뷰의 화면 실행·스크린샷은 리더 또는 UI 검증 agent가 맡는다.
+  - 보고와 PROGRESS에 실제로 쓴 리뷰어와 설정 출처를 남긴다.
 - `agents/openai.yaml`은 원본 Codex 메타데이터로 Claude 실행에는 사용하지 않는다. 스킬 설치 자체가 외부 메시지 전송·운영 배포·파괴적 변경의 추가 승인을 의미하지 않는다.
+
+## 스킬 설정 (`.config`)
+
+스킬 동작을 바꾸는 변수는 `.config` 파일(`key=value`, `#` 주석)로 지정한다. 아래 순서로 읽고 뒤쪽이 키 단위로 덮어쓴다.
+
+1. 기본값
+2. 업데이트 안전 전역 파일: `${XDG_CONFIG_HOME:-~/.config}/rhyme-skills/rhymework.config`
+3. 전역 스킬 폴더: `~/.agents/skills/rhymework/.config`, `~/.claude/skills/rhymework/.config`(같은 폴더면 한 번), 실행 중인 스킬 폴더
+4. 프로젝트 스킬 폴더: `<repo>/.agents/skills/rhymework/.config`, 그 다음 `<repo>/.claude/skills/rhymework/.config`
+
+| 키 | 값 | 기본 | 의미 |
+|----|----|------|------|
+| `reviewer` | `codex` \| `claude` | `codex` | Claude Code에서 모든 리뷰의 1차 리뷰어. Codex 런타임에서는 무시하고 네이티브 reviewer를 쓴다. |
+
+- `python3 <skill>/scripts/skill_config.py --project <repo> --get reviewer`로 값 하나를, `--explain`으로 읽은 파일·값·출처를 확인한다. 모르는 키나 잘못된 값은 경고 후 무시된다.
+- `npx skills add/update`는 설치된 스킬 폴더를 지우고 다시 만들므로 전역 스킬 폴더의 `.config`는 업데이트 때 사라진다. 유지할 전역 설정은 업데이트 안전 전역 파일에 둔다. 예시는 [config.example](config.example).
+- 사용자가 대화에서 리뷰어를 직접 지정하면 그 지시가 설정보다 우선한다.
 
 ## 호출과 경계
 
@@ -72,7 +93,7 @@ Scoped feature의 난이도 결정, 첫 위임 또는 실패 승격 시 [agent-m
 
 실제 UI·이미지를 변경할 때만 [ui-workflow.md](references/ui-workflow.md)를 반드시 읽는다. 기존 이미지 확인·출처·디자인 일관성·독립 리뷰·실제 UI 조작·여러 화면 크기의 스크린샷 검증을 적용한다.
 
-리뷰를 실행할 때 Claude Code에서는 [codex-review.md](references/codex-review.md)를 따른다. UI 리뷰도 포함하며, 화면 실행·조작·스크린샷은 Claude 측이 맡고 코드와 스크린샷을 Codex에 넘긴다.
+리뷰를 실행할 때 Claude Code에서는 설정 `reviewer`에 따라 [codex-review.md](references/codex-review.md)를 따른다. `reviewer=codex`이면 UI 리뷰도 Codex가 `--ui-run`으로 앱을 띄우고 헤드리스 브라우저로 조작·스크린샷까지 수행한 뒤 리뷰하며, Claude 측은 결과와 스크린샷을 직접 확인한다. `reviewer=claude`이면 화면 실행·조작·스크린샷과 리뷰를 Claude 측이 한다.
 
 통합·target 환경 검증을 준비할 때 [validation-and-deployment.md](references/validation-and-deployment.md)를 읽는다. 구현자와 위험 작업 리뷰어를 분리하고 실제 diff를 검토한다. 요청 맥락과 저장소에서 target 검증 필요성을 스스로 판단한다. 승인된 개발환경이 확인되면 별도의 “배포·Smoke Test” 문구 없이 local validation → development deployment → integration → Smoke Test → documentation sync를 수행한다. 대상이나 권한을 특정할 수 없으면 필요한 정보만 묻고, 외부 접근 불가 시 증거와 재개 조건을 BLOCKED로 남기며 다른 작업을 계속한다.
 

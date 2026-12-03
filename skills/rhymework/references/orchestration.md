@@ -12,7 +12,7 @@
 
 [project-templates.md](project-templates.md)를 따라 필요한 문서만 생성/보완한다. Goal·Requirements·Non-goals·Definition of Done과 실제 target environment를 먼저 확정한다. 합리적 구현 선택은 리더가 결정하고, 제품 범위/권한/파괴적 변경에 실질적으로 영향 주는 미확정 사항만 질문한다.
 
-Architecture와 공유 계약을 리더가 작성한다. 다수 요구사항이나 아키텍처 결정은 설치된 architect/critic의 독립 검토를 받아 구체적 지적을 반영한다. 해당 표면이 없으면 직접 검토했다는 한계를 기록한다. Claude Code에서는 이 계획 검토도 [codex-review.md](codex-review.md)의 Review kind `plan`으로 Codex에 위임한다. 계획만 요청된 경우 여기서 종료한다.
+Architecture와 공유 계약을 리더가 작성한다. 다수 요구사항이나 아키텍처 결정은 설치된 architect/critic의 독립 검토를 받아 구체적 지적을 반영한다. 해당 표면이 없으면 직접 검토했다는 한계를 기록한다. Claude Code에서는 이 계획 검토도 설정 `reviewer`에 따라 [codex-review.md](codex-review.md)의 Review kind `plan`으로 수행한다(`codex`면 Codex 위임, `claude`면 Claude reviewer). 계획만 요청된 경우 여기서 종료한다.
 
 첫 구현 dispatch 전에 문서 경로 점검을 수행한다: MASTER_PLAN, ARCHITECTURE, TEST_STRATEGY, PROGRESS, 적용되는 AGENTS가 실제 존재하는가? 새 서버/cluster가 필요하면 DEV_SERVER_SETUP 또는 기존 배포 가이드의 계획 초안도 존재해야 한다. 배포 후에는 이 초안을 실제 결과로 갱신한다.
 

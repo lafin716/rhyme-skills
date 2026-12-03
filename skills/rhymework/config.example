@@ -1,0 +1,8 @@
+# Rhymework skill config. Copy to one of (later overrides earlier, per key):
+#   ~/.config/rhyme-skills/rhymework.config        # global, survives `npx skills update`
+#   ~/.agents/skills/rhymework/.config             # global skill folder (wiped on update)
+#   <repo>/.claude/skills/rhymework/.config        # project
+# Check the effective values: python3 scripts/skill_config.py --explain
+
+# First-pass reviewer for every review under Claude Code: codex | claude
+reviewer=codex

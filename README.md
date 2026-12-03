@@ -6,7 +6,7 @@
 
 | Skill | 설명 |
 |-------|------|
-| [rhymework](skills/rhymework/SKILL.md) | 소프트웨어 빌드 요청을 자율적으로 계획·분해·병렬 실행·검증까지 수행 — Claude Code에서는 모든 리뷰를 Codex CLI(read-only)에 위임하고 서브에이전트가 검증 (`/rhymework`) |
+| [rhymework](skills/rhymework/SKILL.md) | 소프트웨어 빌드 요청을 자율적으로 계획·분해·병렬 실행·검증까지 수행 — Claude Code에서는 리뷰를 Codex CLI(기본) 또는 Claude reviewer에 맡기고 서브에이전트가 검증 — `.config`로 리뷰어 지정 (`/rhymework`) |
 | [upload-git](skills/upload-git/SKILL.md) | 작업 트리 수정사항을 검토해 비밀 값·산출물을 거르고, 검증 후 논리 단위로 커밋·푸시 (`/upload-git`) |
 | [make-release](skills/make-release/SKILL.md) | 커밋·검증 → 버전 파일 일괄 갱신 → 태그 푸시 → Release 워크플로 대기 → 릴리즈 노트 작성·공개 (`/make-release [버전\|patch\|minor\|major]`) |
 | [show-link](skills/show-link/SKILL.md) | 스크린샷·파일을 갤러리로 띄워 localhost·LAN·Tailscale 링크로 공유 (`/show-link`, macOS·Linux, `python3` 필요) |
@@ -14,6 +14,17 @@
 | [release-show](skills/release-show/SKILL.md) | make-release로 릴리즈를 공개한 뒤 이어서 show-dev로 개발 서버를 LAN·Tailscale 주소로 열기 (`/release-show [버전] [-- show-dev 인자]`) |
 | [task-queue](skills/task-queue/SKILL.md) | 기능·버그 수정 등 할 일을 바로 구현하지 않고 `QUEUE.md`에 적어 두기 — 도움이 되면 관련 파일·원인 후보·참고 자료를 `.queue/<ID>/`에 미리 준비 (`/task-queue <작업>`) |
 | [task-run](skills/task-run/SKILL.md) | `QUEUE.md`에 모아 둔 작업을 한 번에 구현·검증하고 끝난 항목과 준비 자료를 지워 큐 비우기 — 실패 항목은 이유와 함께 남김 (`/task-run [ID…]`) |
+
+## 스킬 설정 (`.config`)
+
+스킬이 지원하는 변수는 `key=value` 형식의 `.config` 파일로 지정한다(`#` 주석). 아래 순서로 읽고 뒤쪽이 키 단위로 덮어쓴다.
+
+1. 스킬 기본값
+2. `~/.config/rhyme-skills/<skill>.config` — 전역, 스킬 업데이트에도 유지
+3. 전역 스킬 폴더의 `.config` (예: `~/.agents/skills/<skill>/.config`) — `npx skills update` 때 폴더가 다시 만들어져 지워진다
+4. 프로젝트 스킬 폴더의 `.config` (`<repo>/.agents/skills/<skill>/.config`, `<repo>/.claude/skills/<skill>/.config`)
+
+현재 지원: `rhymework`의 `reviewer=codex|claude`(기본 `codex`). 예시는 [config.example](skills/rhymework/config.example), 적용 값 확인은 `python3 skills/rhymework/scripts/skill_config.py --explain`.
 
 ## 설치
 
