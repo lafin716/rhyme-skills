@@ -37,6 +37,7 @@ Credential 없음, AWS 권한 부족, cluster 접근/VPN/외부 승인/secret �
 필수 구현·테스트·빌드·통합·필요한 target 검증·Smoke·문서 sync·최신 PROGRESS와 Known Issues가 모두 확인돼야 전체 완료다. 검증 불가 필수 항목은 BLOCKED/미완료이며 단순 N/A로 제외하지 않는다. 실제로 해당하지 않는 단계만 계획에 근거를 남겨 제외한다. 범위 변경은 이유와 사용자 권한을 보존하고 완료율을 높이기 위해 필수 Task를 지우지 않는다.
 
 최종 답변 항목:
+- Group: 그룹 ID·진척률, 아카이브했으면 `progress-archive/<Group>.md` 경로.
 - Overall Progress: 계산 방식과 수치.
 - Completed / Not Completed: 기능과 blocker.
 - Validation Results: 명령과 실제 결과/증거.

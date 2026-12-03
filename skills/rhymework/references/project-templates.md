@@ -9,7 +9,7 @@ Project Orchestration 모드의 새 문서가 필요할 때만 읽는다. 기존
 | docs/MASTER_PLAN.md | [MASTER_PLAN](../templates/MASTER_PLAN.md) | 구현 전 목표·범위·계약·단계·완료 기준 |
 | docs/ARCHITECTURE.md | [ARCHITECTURE](../templates/ARCHITECTURE.md) | component·data flow·결정과 근거 |
 | docs/TEST_STRATEGY.md | [TEST_STRATEGY](../templates/TEST_STRATEGY.md) | 실제 명령·환경·통과 조건 |
-| PROGRESS.md | [PROGRESS](../templates/PROGRESS.md) | 상태의 유일한 장부 |
+| PROGRESS.md | [PROGRESS](../templates/PROGRESS.md) + 그룹 섹션 [PROGRESS_GROUP](../templates/PROGRESS_GROUP.md) | 상태의 유일한 장부. 직접 복사하지 말고 `rhyme.py new-group`으로 생성 |
 | AGENTS.md | [AGENTS](../templates/AGENTS.md) | 없을 때만 생성; 있으면 필요한 규칙을 보존하며 추가 |
 
 작은 작업에서는 위 파일을 생성하지 않는다. 템플릿의 `{{...}}`는 실제 값으로 바꾸고, 적용 불가 항목에는 이유를 적는다. 미확정 값은 결정을 담당할 Task/질문과 연결한다. 없는 정보나 실행 결과를 채워 넣지 않는다.

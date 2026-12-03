@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Read and validate Rhymework PROGRESS.md files.
 
+Two layouts are accepted:
+
+* grouped (current): a ``## Groups`` index table plus one ``## G0001 · title``
+  section per rhymework run. Each section holds its own Summary/Tasks tables
+  and a ``Progress:`` line. Completed groups move to ``progress-archive/``.
+* legacy: a single Summary/Tasks pair with ``Overall Progress:``.
+
 The parser intentionally supports only GitHub-style pipe tables:
 
     | A | B |
@@ -37,7 +44,29 @@ TASK_COLUMNS = [
     "Depends On",
     "Validation",
 ]
-STATUSES = {"TODO", "IN_PROGRESS", "REVIEW", "DONE", "BLOCKED"}
+STATUSES = {"TODO", "IN_PROGRESS", "REVIEW", "DONE", "BLOCKED", "FAILED"}
+GROUP_STATUSES = {"TODO", "IN_PROGRESS", "DONE", "BLOCKED", "FAILED"}
+GROUP_COLUMNS = ["Group", "Title", "Started", "Status", "Progress"]
+GROUP_HEADING = re.compile(r"^##\s+(G\d{4,})(?:\s*[·:|\-—–]\s*(.*?))?\s*$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# Five user-facing categories, in the bit order used by ``-c`` masks.
+CATEGORIES = ["pending", "running", "done", "hold", "error"]
+CATEGORY_LABELS = {
+    "pending": "시작전",
+    "running": "실행중",
+    "done": "완료",
+    "hold": "홀딩",
+    "error": "오류",
+}
+CATEGORY_OF_STATUS = {
+    "TODO": "pending",
+    "IN_PROGRESS": "running",
+    "REVIEW": "running",
+    "DONE": "done",
+    "BLOCKED": "hold",
+    "FAILED": "error",
+}
 COMPLEXITIES = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
 EPSILON = 0.01
 
@@ -71,16 +100,31 @@ class Task:
 
 
 def parse_progress(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8")
+    """Validate a PROGRESS.md file (grouped or legacy) and summarise it."""
+    return parse_text(path.read_text(encoding="utf-8"))
+
+
+def parse_text(text: str) -> dict:
+    """Validate PROGRESS.md content (grouped or legacy) and summarise it."""
+    preamble, sections = split_groups(text)
+    if not sections and not has_groups_table(preamble):
+        result = parse_flat(text)
+        result["format"] = "legacy"
+        return result
+    return _parse_grouped(preamble, sections)
+
+
+def parse_flat(text: str, progress_label: str = "Overall Progress") -> dict:
+    """Validate one Summary/Tasks pair. Used for legacy files and each group."""
     visible_text = _strip_fenced_blocks(text)
-    overall_cached = _parse_overall_progress(visible_text)
+    overall_cached = _parse_overall_progress(visible_text, progress_label)
     tables = _extract_tables(visible_text)
     summary_rows = _rows_for_columns(tables, SUMMARY_COLUMNS, "Summary")
     task_rows = _rows_for_columns(tables, TASK_COLUMNS, "Tasks")
 
     epics = [_parse_epic(row) for row in summary_rows]
     tasks = [_parse_task(row) for row in task_rows]
-    _validate(epics, tasks, overall_cached)
+    _validate(epics, tasks, overall_cached, progress_label)
     epic_results = _epic_results(epics, tasks)
     overall = _overall_progress(epics, epic_results)
     ready = _ready_tasks(tasks)
@@ -105,32 +149,172 @@ def parse_progress(path: Path) -> dict:
             {
                 "id": task.task_id,
                 "epic": task.epic,
+                "task": task.task,
+                "owner": task.owner,
                 "status": task.status,
+                "category": CATEGORY_OF_STATUS[task.status],
                 "progress": _derived_task_progress(task),
                 "depends_on": list(task.depends_on),
+                "validation": task.validation,
             }
             for task in tasks
         ],
+        "status": _derive_group_status(tasks),
         "rules": {
             "ready": "TODO tasks whose dependencies are all DONE.",
             "task_progress": "DONE is 100%; every other status is 0%.",
             "done_validation": "DONE tasks require Validation beginning with 'PASS: '.",
+            "failed_validation": "FAILED tasks require Validation beginning with 'FAIL: '.",
             "epic_status": (
-                "all DONE -> DONE; any BLOCKED -> BLOCKED; any IN_PROGRESS -> "
-                "IN_PROGRESS; REVIEW without active work -> REVIEW; mixed DONE+TODO "
-                "-> IN_PROGRESS; otherwise TODO."
+                "all DONE -> DONE; any FAILED -> FAILED; any BLOCKED -> BLOCKED; any "
+                "IN_PROGRESS -> IN_PROGRESS; REVIEW without active work -> REVIEW; "
+                "mixed DONE+TODO -> IN_PROGRESS; otherwise TODO."
+            ),
+            "group_status": (
+                "no tasks -> TODO; all DONE -> DONE; any FAILED -> FAILED; any BLOCKED -> "
+                "BLOCKED; any IN_PROGRESS/REVIEW/DONE -> IN_PROGRESS; otherwise TODO."
             ),
         },
     }
 
 
-def _parse_overall_progress(text: str) -> float | None:
-    matches = re.findall(r"(?im)^\s*Overall Progress\s*:\s*([^\n]+?)\s*$", text)
-    if not matches:
-        raise ProgressError("missing Overall Progress")
+@dataclass(frozen=True)
+class GroupSection:
+    group_id: str
+    title: str
+    text: str  # raw text including the ``## Gxxxx`` heading line
+
+
+def split_groups(text: str) -> tuple[str, list[GroupSection]]:
+    """Split raw text into the preamble and ``## Gxxxx`` sections.
+
+    Headings inside fenced blocks are ignored. A section runs until the next
+    group heading or the end of the file.
+    """
+    lines = text.splitlines(keepends=True)
+    preamble: list[str] = []
+    sections: list[tuple[str, str, list[str]]] = []
+    fence_marker: str | None = None
+    for line in lines:
+        marker = _fence_marker(line)
+        heading = None
+        if fence_marker is None and not marker:
+            heading = GROUP_HEADING.match(line.rstrip("\n"))
+        if heading:
+            sections.append((heading.group(1), (heading.group(2) or "").strip(), [line]))
+        elif sections:
+            sections[-1][2].append(line)
+        else:
+            preamble.append(line)
+        if marker and fence_marker is None:
+            fence_marker = marker
+        elif marker and marker == fence_marker:
+            fence_marker = None
+    return "".join(preamble), [
+        GroupSection(group_id, title, "".join(body)) for group_id, title, body in sections
+    ]
+
+
+def parse_group_section(section: GroupSection) -> dict:
+    """Validate one group section and return its summary."""
+    try:
+        result = parse_flat(section.text, "Progress")
+    except ProgressError as exc:
+        raise ProgressError(f"group {section.group_id}: {exc}") from exc
+    visible = _strip_fenced_blocks(section.text)
+    started = _field(visible, "Started")
+    if not started:
+        raise ProgressError(f"group {section.group_id}: missing Started")
+    for label, value in (("Started", started), ("Completed", _field(visible, "Completed"))):
+        if value and not DATE_RE.match(value):
+            raise ProgressError(
+                f"group {section.group_id}: {label} must be YYYY-MM-DD: {value!r}"
+            )
+    if not section.title:
+        raise ProgressError(f"group {section.group_id}: heading needs a title (## Gxxxx · title)")
+    result.update(
+        {
+            "group": section.group_id,
+            "title": section.title,
+            "request": _field(visible, "Request"),
+            "started": started,
+            "completed": _field(visible, "Completed"),
+            "progress": result.pop("overall_progress"),
+        }
+    )
+    result.pop("rules", None)
+    return result
+
+
+def has_groups_table(text: str) -> bool:
+    """True when the text carries a ``Groups`` index table (grouped layout)."""
+    tables = _extract_tables(_strip_fenced_blocks(text))
+    return any(all(column in headers for column in GROUP_COLUMNS) for headers, _ in tables)
+
+
+def group_number(group_id: str) -> int:
+    return int(group_id[1:])
+
+
+def _field(text: str, label: str) -> str:
+    matches = re.findall(rf"(?im)^\s*{re.escape(label)}\s*:\s*(.*?)\s*$", text)
     if len(matches) > 1:
-        raise ProgressError("duplicate Overall Progress")
-    return _parse_percent(matches[0], "Overall Progress")
+        raise ProgressError(f"duplicate {label}")
+    return matches[0] if matches else ""
+
+
+def _parse_grouped(preamble: str, sections: list[GroupSection]) -> dict:
+    _reject_duplicates([section.group_id for section in sections], "group")
+    groups = [parse_group_section(section) for section in sections]
+
+    visible = _strip_fenced_blocks(preamble)
+    index_rows = _rows_for_columns(_extract_tables(visible), GROUP_COLUMNS, "Groups")
+    indexed = {}
+    for row in index_rows:
+        group_id = _required(row, "Group")
+        if group_id in indexed:
+            raise ProgressError(f"duplicate group in Groups table: {group_id!r}")
+        indexed[group_id] = row
+    section_ids = [group["group"] for group in groups]
+    missing = [group_id for group_id in section_ids if group_id not in indexed]
+    extra = [group_id for group_id in indexed if group_id not in section_ids]
+    if missing:
+        raise ProgressError(f"groups missing from Groups table: {missing}")
+    if extra:
+        raise ProgressError(f"Groups table lists groups without a section: {extra}")
+    for group in groups:
+        row = indexed[group["group"]]
+        status = _required(row, "Status")
+        if status not in GROUP_STATUSES:
+            raise ProgressError(
+                f"invalid group status {status!r}; expected one of {sorted(GROUP_STATUSES)}"
+            )
+        if status != group["status"]:
+            raise ProgressError(
+                f"group {group['group']} cached status is stale: {status} != {group['status']}"
+            )
+        cached = _parse_percent(_required(row, "Progress"), "Group Progress")
+        if not _close(cached, group["progress"]):
+            raise ProgressError(
+                f"group {group['group']} cached progress is stale: "
+                f"{cached}% != {group['progress']}%"
+            )
+
+    return {
+        "format": "grouped",
+        "groups": groups,
+        "ready_tasks": {group["group"]: group["ready_tasks"] for group in groups},
+        "archivable": [group["group"] for group in groups if group["status"] == "DONE"],
+    }
+
+
+def _parse_overall_progress(text: str, label: str = "Overall Progress") -> float | None:
+    matches = re.findall(rf"(?im)^\s*{re.escape(label)}\s*:\s*([^\n]+?)\s*$", text)
+    if not matches:
+        raise ProgressError(f"missing {label}")
+    if len(matches) > 1:
+        raise ProgressError(f"duplicate {label}")
+    return _parse_percent(matches[0], label)
 
 
 def _strip_fenced_blocks(text: str) -> str:
@@ -295,7 +479,12 @@ def _parse_dependencies(value: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in stripped.split(",") if part.strip())
 
 
-def _validate(epics: list[Epic], tasks: list[Task], overall_cached: float | None) -> None:
+def _validate(
+    epics: list[Epic],
+    tasks: list[Task],
+    overall_cached: float | None,
+    progress_label: str = "Overall Progress",
+) -> None:
     _reject_duplicates([epic.name for epic in epics], "epic")
     _reject_duplicates([task.task_id for task in tasks], "task ID")
 
@@ -316,6 +505,8 @@ def _validate(epics: list[Epic], tasks: list[Task], overall_cached: float | None
             )
         if task.status == "DONE" and not task.validation.startswith("PASS: "):
             raise ProgressError(f"task {task.task_id} is DONE without PASS validation evidence")
+        if task.status == "FAILED" and not task.validation.startswith("FAIL: "):
+            raise ProgressError(f"task {task.task_id} is FAILED without FAIL evidence")
 
     _reject_cycles(tasks)
 
@@ -354,7 +545,7 @@ def _validate(epics: list[Epic], tasks: list[Task], overall_cached: float | None
         displayed_overall = _display_percent(overall, _all_tasks_done(tasks))
         if not _close(overall_cached, displayed_overall):
             raise ProgressError(
-                f"overall progress is stale: {overall_cached}% != {displayed_overall}%"
+                f"{progress_label.lower()} is stale: {overall_cached}% != {displayed_overall}%"
             )
 
 
@@ -416,6 +607,8 @@ def _derive_epic_status(tasks: list[Task]) -> str:
     statuses = {task.status for task in tasks}
     if statuses == {"DONE"}:
         return "DONE"
+    if "FAILED" in statuses:
+        return "FAILED"
     if "BLOCKED" in statuses:
         return "BLOCKED"
     if "IN_PROGRESS" in statuses:
@@ -423,6 +616,21 @@ def _derive_epic_status(tasks: list[Task]) -> str:
     if "REVIEW" in statuses:
         return "REVIEW"
     if "DONE" in statuses and "TODO" in statuses:
+        return "IN_PROGRESS"
+    return "TODO"
+
+
+def _derive_group_status(tasks: list[Task]) -> str:
+    if not tasks:
+        return "TODO"
+    statuses = {task.status for task in tasks}
+    if statuses == {"DONE"}:
+        return "DONE"
+    if "FAILED" in statuses:
+        return "FAILED"
+    if "BLOCKED" in statuses:
+        return "BLOCKED"
+    if statuses & {"IN_PROGRESS", "REVIEW", "DONE"}:
         return "IN_PROGRESS"
     return "TODO"
 

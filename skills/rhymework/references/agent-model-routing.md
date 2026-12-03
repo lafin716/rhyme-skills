@@ -111,4 +111,4 @@ LIGHT/Luna low -> STANDARD/Terra medium -> ADVANCED/Sol high -> PREMIUM/Astra hi
 - 현재 최선의 가설과 confidence
 - contract, dependency, file ownership 제한
 
-같은 실패의 두 번째 시도 이후에는 같은 처방의 세 번째 시도를 중단하고 로그 기반 원인 분리·task 재분할 또는 다른 tier/reviewer로 전환한다. 이전 작성자가 멈추고 소유권을 반환했는지 확인한 뒤 상위 agent에 배정한다. 총 시도 이력은 재배정 때 초기화하지 않는다. 최상위 모델에서도 새 증거 없는 재시도는 금지하며, 더 작은 재현/진단 Task로 바꿔 진행한다. credential, cluster access, secret, external approval 부족 때문에 진행할 수 없으면 task를 `BLOCKED`로 표시하고 독립적인 READY task를 계속 진행한다.
+같은 실패의 두 번째 시도 이후에는 같은 처방의 세 번째 시도를 중단하고 로그 기반 원인 분리·task 재분할 또는 다른 tier/reviewer로 전환한다. 이전 작성자가 멈추고 소유권을 반환했는지 확인한 뒤 상위 agent에 배정한다. 총 시도 이력은 재배정 때 초기화하지 않는다. 최상위 모델에서도 새 증거 없는 재시도는 금지하며, 더 작은 재현/진단 Task로 바꿔 진행한다. credential, cluster access, secret, external approval 부족 때문에 진행할 수 없으면 task를 `BLOCKED`로 표시하고 독립적인 READY task를 계속 진행한다. 상위 tier와 진단 Task까지 소진했는데도 실패하면 `FAILED`(Validation `FAIL: <증거>`)로 표시해 사람의 판단을 기다린다.

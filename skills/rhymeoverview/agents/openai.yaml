@@ -1,0 +1,4 @@
+interface:
+  display_name: "rhymeoverview"
+  short_description: "rhymework 현재 그룹들의 상태·진척률 현황 요약"
+  default_prompt: "$rhymeoverview 지금 진행 중인 rhymework 그룹들의 진척률을 보여 줘."

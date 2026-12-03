@@ -1,42 +1,14 @@
 # Project Progress
 
 Last Updated: {{timestamp}}
-Overall Progress: 0%
 
-## Status
+Each rhymework run is one group (`G0001`, `G0002`, ...). Groups whose tasks are all
+DONE are moved to `progress-archive/<Group>.md` by `scripts/rhyme.py archive`.
+Create a group with `scripts/rhyme.py new-group --title "..." --request "..."`.
 
-- TODO
-- IN_PROGRESS
-- BLOCKED
-- REVIEW
-- DONE
+Task status: TODO, IN_PROGRESS, REVIEW, DONE, BLOCKED, FAILED.
 
-## Summary
+## Groups
 
-| Epic | Weight | Progress | Status | Owner |
-|---|---:|---:|---|---|
-
-## Tasks
-
-| ID | Epic | Task | Owner | Complexity | Model | Reasoning | Status | Progress | Depends On | Validation |
-|---|---|---|---|---|---|---|---|---:|---|---|
-
-## Active Work
-
-Record task ID, agent call ID, exclusive file ownership, start time, and next expected result.
-
-## Blockers
-
-Record task ID, evidence, impact, required input/authority and resume condition.
-
-## Decisions
-
-Record model requested/effective values, reason, attempts/escalation and scope/contract decisions.
-
-## Latest Integration Result
-
-Record revision/snapshot, checks, actual result, evidence paths and next action.
-
-## Known Issues
-
-Record outstanding issues and explicitly justified non-applicable steps.
+| Group | Title | Started | Status | Progress |
+|---|---|---|---|---:|

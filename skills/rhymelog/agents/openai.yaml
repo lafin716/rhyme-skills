@@ -1,0 +1,4 @@
+interface:
+  display_name: "rhymelog"
+  short_description: "rhymework 그룹 이력을 상태별(시작전·실행중·완료·홀딩·오류)로 조회"
+  default_prompt: "$rhymelog -c 0001 오류가 난 rhymework 그룹 이력을 보여 줘."

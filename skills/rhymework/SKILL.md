@@ -2,7 +2,7 @@
 name: rhymework
 description: Autonomously scope and deliver software build requests, including /rhymework (Claude Code) or $rhymework (Codex). Infer planning, PROGRESS.md, task dependencies, model routing, parallel agents and target validation from the requested outcome and repository, even when the user only says build it. Preserves UI verification and lightweight small edits.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Rhymework
@@ -78,9 +78,10 @@ Scoped feature의 계획 위치는 기존 관례 → 쓰기 가능한 `.omx/plan
 SPAWN은 현재 도구가 허용하고 병렬 실행 이익이 있을 때 적용한다. 그렇지 않으면 동일한 소유권 묶음을 순차 수행하고 실제 실행 방식과 제한을 기록한다.
 
 - 구현 전에 MASTER_PLAN·ARCHITECTURE·계약과 Task Graph를 정한다. PROGRESS.md가 Task 상태의 Single Source of Truth다.
+- PROGRESS.md는 **그룹** 단위다: 새 요청(실행)마다 `python3 <skill>/scripts/rhyme.py new-group --title … --request …`로 그룹(`G0001`…)을 만들고 그 그룹 섹션에 Task를 쓴다. 재개는 기존 활성 그룹을 이어간다. legacy 단일 목록 파일이면 먼저 `rhyme.py migrate`. 섹션 갱신 후 `rhyme.py sync`, 그룹의 모든 Task가 DONE이면 최종 보고 전 `rhyme.py archive`로 `progress-archive/<Group>.md`에 옮긴다. 이력은 `/rhymelog`, 현황은 `/rhymeoverview`.
 - 리더는 아키텍처·계획·계약·의존성·배정·리뷰·통합·충돌 해결·진척·최종 검증을 소유한다. 독립 구현은 소유 범위를 묶어 보통 2–4개 agent에 배정한다. Task 하나마다 새 agent를 만들지 않는다.
 - 완료된 dependency를 가진 READY Task만 실행한다. 같은 파일의 동시 작성자는 하나다. 기본적으로 리더만 PROGRESS·계획·공유 계약을 쓴다. 하위 에이전트의 상태 이벤트도 리더가 반영한다.
-- `TODO → IN_PROGRESS → REVIEW → DONE`; 진행 불가 시 BLOCKED. 구현만 끝났으면 REVIEW다. 해당 검증 성공과 증거 없이는 DONE이 아니다. 통합·필요한 배포·Smoke Test·문서 갱신도 Task로 추적한다.
+- `TODO → IN_PROGRESS → REVIEW → DONE`; 외부 요인으로 진행 불가 시 BLOCKED, 수정·승격·재시도를 소진한 실제 실패는 FAILED(`FAIL: ` 증거). FAILED에 의존한 Task는 READY가 아니다. 구현만 끝났으면 REVIEW다. 해당 검증 성공과 증거 없이는 DONE이 아니다. 통합·필요한 배포·Smoke Test·문서 갱신도 Task로 추적한다.
 - 새로운 필수 작업은 ID·의존성·난이도를 추가한 후 실행한다. 한 Task가 막혀도 독립 READY 작업은 계속한다.
 
 ## 3. 모델과 서브에이전트
@@ -101,6 +102,6 @@ Scoped feature의 난이도 결정, 첫 위임 또는 실패 승격 시 [agent-m
 
 ## 5. 종료와 보고
 
-필수 구현·테스트·빌드·통합·요청된 target 검증·Smoke Test·문서 동기화가 충족돼야 완료다. 해당하지 않는 단계는 이유를 기록한다. 누락되거나 BLOCKED인 필수 작업이 있으면 100%/완료를 선언하지 않는다.
+필수 구현·테스트·빌드·통합·요청된 target 검증·Smoke Test·문서 동기화가 충족돼야 완료다. 해당하지 않는 단계는 이유를 기록한다. 누락되거나 BLOCKED/FAILED인 필수 작업이 있으면 100%/완료를 선언하지 않는다.
 
-milestone마다 결과·진행 중 영역·blocker를 짧게 알린다. 최종 보고는 사용자 언어로 Overall Progress, Completed, Not Completed, Validation Results, Deployment Result, Smoke Test Result, Known Issues, Important Files, How to Continue를 포함한다. 개발환경 가이드가 있으면 경로를 명시한다. 작은 작업은 해당 항목만 간결히 보고한다.
+milestone마다 결과·진행 중 영역·blocker를 짧게 알린다. 최종 보고는 사용자 언어로 Group(ID·진척률·아카이브 경로), Overall Progress, Completed, Not Completed, Validation Results, Deployment Result, Smoke Test Result, Known Issues, Important Files, How to Continue를 포함한다. 개발환경 가이드가 있으면 경로를 명시한다. 작은 작업은 해당 항목만 간결히 보고한다.

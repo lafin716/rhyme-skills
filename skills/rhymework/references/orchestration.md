@@ -2,7 +2,7 @@
 
 ## 시작 / 재개
 
-새 작업은 저장소와 요구사항을 조사하고 기존 계획을 재사용한다. 재개 시 **AGENTS.md → PROGRESS.md → MASTER_PLAN.md → git status/diff → 최근 테스트 증거 → BLOCKED/IN_PROGRESS** 순으로 읽는다. 경로가 다르면 계획에 기록된 실제 경로를 따른다. Git이 없으면 파일 상태와 이전 handoff로 대체한다.
+새 작업은 저장소와 요구사항을 조사하고 기존 계획을 재사용한다. 재개 시 **AGENTS.md → PROGRESS.md(활성 그룹) → MASTER_PLAN.md → git status/diff → 최근 테스트 증거 → FAILED/BLOCKED/IN_PROGRESS** 순으로 읽는다. 새 요청이면 `rhyme.py new-group`으로 그룹을 먼저 만든다. 경로가 다르면 계획에 기록된 실제 경로를 따른다. Git이 없으면 파일 상태와 이전 handoff로 대체한다.
 
 작업 방식이 생략된 결과 중심 요청도 동일하게 처리한다. 사용자에게 문서 이름, agent 역할, 모델 tier, 검증 단계를 지정하게 하지 않는다. 필요한 작업 경계와 완료 기준을 먼저 추론하고 프로젝트 모드이면 이 절차 전체를 적용한다. Frontend/Backend/Infra/k6는 예시이며 고정 필수 목록이 아니다. 기존 기능과 요청의 의미로 필요한 영역만 선택한다.
 
@@ -20,14 +20,14 @@ Architecture와 공유 계약을 리더가 작성한다. 다수 요구사항이�
 
 ## 반복 실행
 
-1. PROGRESS와 현재 결과를 읽고 dependency/소유권을 검증한다. 선택적으로 `python3 <skill>/scripts/progress.py <project>/PROGRESS.md`로 오류·READY·진척률을 확인한다.
-2. TODO 중 모든 선행 Task가 DONE인 작업만 READY로 선택한다. READY는 계산 결과이며 저장 상태가 아니다. BLOCKED를 자동 재시작하지 않는다.
+1. PROGRESS와 현재 결과를 읽고 dependency/소유권을 검증한다. 선택적으로 `python3 <skill>/scripts/rhyme.py check`(또는 `progress.py <project>/PROGRESS.md`)로 오류·그룹별 READY·진척률을 확인한다.
+2. TODO 중 모든 선행 Task가 DONE인 작업만 READY로 선택한다. READY는 계산 결과이며 저장 상태가 아니다. BLOCKED·FAILED를 자동 재시작하지 않는다.
 3. [task-decomposition.md](task-decomposition.md)에 따라 독립 작업을 묶고 난이도·모델·effort·선택 이유·파일 소유권을 기록한다. 기본 2–4개이며 실제 슬롯/정책 한도가 더 작으면 그 한도를 따른다.
 4. [task-handoff.md](../templates/task-handoff.md)의 최소 context로 네이티브 agent를 호출한다. 리더가 IN_PROGRESS를 반영하고 호출 ID를 Active Work에 기록한다. 성공 확인 없이 실행 중이라고 보고하지 않는다.
 5. 결과를 수집하며 한 agent의 BLOCKED가 다른 READY 작업을 막지 않게 한다. 같은 영역의 후속 Task는 기존 agent를 재사용할 수 있다. 하위 agent는 재귀 위임하지 않는다.
 6. 구현 완료를 REVIEW로 반영한다. diff, 계약, validation 증거와 위험 작업 독립 리뷰를 확인한다. 통합 변경 후 영향받은 검증을 수행한다. 실제 결과가 계획과 다르면 계획/architecture/계약을 함께 갱신한다.
 7. 검증된 개별 Task를 DONE으로 반영한다. 구성요소의 DONE만으로 전체 완료를 선언하지 않고 별도 integration/deploy/smoke/docs Task를 계속한다.
-8. PROGRESS의 blocker·decision·integration result·진척률·시각을 갱신하고 다음 READY를 실행한다. READY가 없으면 활동 중 agent를 확인한다. 모두 외부 요인에 막혔다면 필요한 입력/권한과 재개 방법을 보고하며 대기/종료하고 바쁜 재시도는 하지 않는다.
+8. 현재 그룹 섹션의 blocker·decision·integration result·진척률·시각을 갱신하고 `rhyme.py sync`로 Groups 표를 맞춘 뒤 다음 READY를 실행한다. 그룹의 모든 Task가 DONE이면 `rhyme.py archive`. READY가 없으면 활동 중 agent를 확인한다. 모두 외부 요인에 막혔다면 필요한 입력/권한과 재개 방법을 보고하며 대기/종료하고 바쁜 재시도는 하지 않는다.
 
 ## 소유권과 작업 공간
 
