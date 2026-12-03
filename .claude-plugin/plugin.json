@@ -1,6 +1,6 @@
 {
   "name": "rhyme-skills",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "lafin716's agent skills: autonomous build orchestration (rhymework), commit & push (upload-git), release automation (make-release), screenshot sharing links (show-link), Tailscale dev-server access (show-dev), release-then-dev-server (release-show) and a deferred task queue (task-queue, task-run).",
   "author": {
     "name": "lafin716",

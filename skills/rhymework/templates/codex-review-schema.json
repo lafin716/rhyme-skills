@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "findings", "checked_areas", "not_checked"],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["approve", "changes_requested", "insufficient_context"]
+    },
+    "summary": {
+      "type": "string",
+      "description": "2-4 sentences: overall risk and the most important problems."
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "category",
+          "title",
+          "file",
+          "line",
+          "evidence",
+          "failure_scenario",
+          "recommendation",
+          "confidence"
+        ],
+        "properties": {
+          "id": { "type": "string", "description": "F1, F2, ..." },
+          "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+          "category": {
+            "type": "string",
+            "enum": [
+              "correctness",
+              "security",
+              "contract",
+              "concurrency",
+              "data",
+              "error-handling",
+              "test-gap",
+              "integration",
+              "operational",
+              "ui",
+              "plan",
+              "maintainability"
+            ]
+          },
+          "title": { "type": "string" },
+          "file": { "type": "string", "description": "Repo-relative path, or screenshot file name for visual findings, or empty string for plan-level findings." },
+          "line": { "type": ["integer", "null"] },
+          "evidence": { "type": "string", "description": "Quoted code or concrete observation that proves the problem." },
+          "failure_scenario": { "type": "string", "description": "Concrete input/state -> wrong output, crash, leak or broken screen." },
+          "recommendation": { "type": "string", "description": "Minimal fix direction. Do not rewrite the module." },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+        }
+      }
+    },
+    "checked_areas": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Checklist areas actually examined."
+    },
+    "not_checked": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Areas that could not be verified and why (missing context, sandbox limits, etc.)."
+    }
+  }
+}
