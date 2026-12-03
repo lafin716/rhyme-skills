@@ -2,6 +2,8 @@
 name: make-release
 description: 저장소 릴리즈 배포 — 남은 수정사항 커밋·푸시, 검증, 버전 올리기(프로젝트의 모든 버전 파일), 태그 푸시, GitHub 릴리즈 노트 작성·공개까지 한 번에. 태그로 도는 Release 워크플로가 있으면 빌드를 기다려 초안을 공개한다. "릴리즈 해줘", "배포해줘", "새 버전 내줘", "/make-release [버전]"에 사용.
 argument-hint: "[버전, 예: 1.4.0 | patch | minor | major | 1.5.0-beta.1] (생략 시 변경 내용으로 판단)"
+metadata:
+  version: "1.0.0"
 ---
 
 # make-release — 릴리즈 배포

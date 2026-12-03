@@ -2,6 +2,8 @@
 name: task-run
 description: task-queue 스킬이 QUEUE.md에 모아 둔 작업을 한 번에 구현·검증하고, 끝난 항목과 .queue/<ID>/ 준비 자료를 지워 큐를 비운다. 실패하거나 막힌 항목은 이유를 적어 남긴다. "/task-run", "큐 처리해줘", "쌓아둔 작업 다 해줘", "QUEUE.md 전부 구현" 같은 요청에 사용.
 argument-hint: "[처리할 ID들 (예: Q-2 Q-5) — 비우면 전부]"
+metadata:
+  version: "1.0.0"
 ---
 
 # task-run — 큐에 모아 둔 작업 처리

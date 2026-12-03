@@ -2,6 +2,8 @@
 name: show-dev
 description: 현재 저장소의 개발 서버를 0.0.0.0에 띄워 휴대폰·다른 PC에서 접속하게 한다(localhost·LAN·Tailscale *.ts.net/100.x 주소). 사전 검사 없이 바로 실행하고, 프론트엔드의 허용 호스트(allowedHosts·allowedDevOrigins·ALLOWED_HOSTS 등) 설정을 소스에 추가해 "허용되지 않은 호스트" 오류를 막는다. "/show-dev", "개발서버 외부에서 접속", "폰에서 개발환경 열어줘", "dev 서버 링크" 같은 요청에 사용.
 argument-hint: "[앱 경로·스크립트 이름·포트 (선택)]"
+metadata:
+  version: "1.0.0"
 ---
 
 # show-dev — 개발 서버를 외부 접속 주소로 열기

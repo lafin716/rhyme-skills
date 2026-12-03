@@ -72,6 +72,16 @@ npx skills@latest update -g                                               # 전�
 - patch (`0.1.0 → 0.1.1`): 문구 수정, 버그 수정
 - minor (`0.1.x → 0.2.0`): 스킬 추가, 동작 변경
 
+### 스킬별 버전과 롤백
+
+각 스킬은 `SKILL.md` frontmatter의 `metadata.version`에 자체 버전(SemVer)을 둔다. 스킬을 고치면 그 스킬의 버전도 올리고(규칙은 위와 같다, 동작이 호환되지 않으면 major), 커밋 뒤 `<스킬>-v<버전>` 태그를 단다 (예: `rhymework-v1.1.0`).
+
+```sh
+git tag -l 'rhymework-v*'                                   # 스킬 버전 목록
+git diff rhymework-v1.0.0 rhymework-v1.1.0 -- skills/rhymework  # 버전 간 차이
+git checkout rhymework-v1.0.0 -- skills/rhymework           # 해당 스킬만 이전 버전으로 되돌림 (커밋해서 확정)
+```
+
 ## License
 
 [MIT](LICENSE)

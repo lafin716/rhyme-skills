@@ -2,6 +2,8 @@
 name: release-show
 description: make-release 스킬로 릴리즈(커밋·검증·버전 업·태그·릴리즈 노트 공개)를 끝낸 뒤 이어서 show-dev 스킬로 개발 서버를 LAN·Tailscale 주소로 연다. "/release-show", "릴리즈하고 개발 서버 띄워줘", "배포하고 폰에서 볼 링크" 같은 요청에 사용.
 argument-hint: "[버전|patch|minor|major] [-- show-dev 인자]"
+metadata:
+  version: "1.0.0"
 ---
 
 # release-show — 릴리즈 후 개발 서버 열기

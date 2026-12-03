@@ -2,6 +2,8 @@
 name: upload-git
 description: 작업 트리의 수정사항을 전부 검토해 논리 단위로 git 커밋하고 원격에 푸시한다. "/upload-git", "전부 커밋하고 푸시", "깃에 올려줘", "commit and push everything" 같은 요청에 사용.
 argument-hint: "[커밋 범위·메시지 힌트 (선택)]"
+metadata:
+  version: "1.0.0"
 ---
 
 # upload-git — 수정사항 전부 커밋 후 푸시

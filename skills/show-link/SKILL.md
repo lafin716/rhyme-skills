@@ -2,6 +2,8 @@
 name: show-link
 description: 앱/화면 스크린샷(또는 이미지·동영상·파일)을 갤러리 페이지로 띄우고 휴대폰 등 다른 기기에서 열 수 있는 링크(localhost·LAN·Tailscale)로 보여 준다. "/show-link", "스크린샷 찍어서 링크로 보여줘", "외부링크로 보여줘", "폰에서 볼 수 있게" 같은 요청에 사용.
 argument-hint: "[보여 줄 화면·파일 (생략 시 직전 작업 화면)]"
+metadata:
+  version: "1.0.0"
 ---
 
 # show-link — 스크린샷을 찍어 링크로 보여 주기
