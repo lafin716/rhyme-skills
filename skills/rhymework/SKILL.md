@@ -2,7 +2,7 @@
 name: rhymework
 description: Autonomously scope and deliver software build requests, including /rhymework (Claude Code) or $rhymework (Codex). Infer planning, PROGRESS.md, task dependencies, model routing, parallel agents and target validation from the requested outcome and repository, even when the user only says build it. Preserves UI verification and lightweight small edits.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Rhymework

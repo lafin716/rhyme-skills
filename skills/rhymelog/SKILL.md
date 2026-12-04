@@ -3,7 +3,7 @@ name: rhymelog
 description: rhymework가 PROGRESS.md와 progress-archive/에 남긴 그룹(G0001…)의 전체 이력을 상태별로 조회한다. 아카이브된 그룹까지 포함해 그룹·Task 상태와 진척률을 보여 준다. "/rhymelog", "rhymework 이력", "지난 그룹 로그", "오류난 그룹만 보여줘", "rhymelog -c 0001" 같은 요청에 사용.
 argument-hint: "[-c 마스크 | -s 상태] [-g G0001] [-n N] [--since YYYY-MM-DD] [--json]"
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # rhymelog — rhymework 그룹 이력 조회
@@ -46,4 +46,4 @@ PROGRESS.md는 현재 폴더·git 루트의 `PROGRESS.md` 또는 `docs/PROGRESS.
 
 ## 보고
 
-출력 표를 사용자 언어로 그대로 전달하고, 오류·홀딩 그룹이 있으면 그 그룹 ID와 원인 Task를 짧게 짚는다. 종료 코드 2는 인자 오류, 1은 PROGRESS.md 형식 오류다. legacy 형식이라는 오류면 `rhyme.py migrate`를 안내만 하고 직접 실행하지 않는다.
+출력 표를 사용자 언어로 그대로 전달하고, 오류·홀딩 그룹이 있으면 그 그룹 ID와 원인 Task를 짧게 짚는다. 종료 코드 2는 인자 오류, 1은 PROGRESS.md 구조 오류(알 수 없는 Epic, 순환 의존, 증거 없는 DONE/FAILED 등)다. 저장된 진척률·상태 캐시가 Task 기준 계산과 다른 것은 오류가 아니다: 값은 Task 기준으로 표시되고 stderr에 "참고: … `rhyme.py sync`로 갱신" 안내가 나온다. 이 경우 그 사실을 한 줄로 전하고 `rhyme.py sync` 실행을 제안만 한다. legacy 형식이라는 오류면 `rhyme.py migrate`를 안내만 하고 직접 실행하지 않는다.

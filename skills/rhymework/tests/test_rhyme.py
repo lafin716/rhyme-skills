@@ -80,20 +80,20 @@ class GroupedParseTests(unittest.TestCase):
     def test_stale_groups_table_status_is_rejected(self):
         rows = ["G0001 | 로그인 | 2026-12-01 | IN_PROGRESS | 100%"]
         with self.assertRaisesRegex(ProgressError, "G0001 cached status is stale"):
-            parse_text(grouped_doc([DONE_GROUP], rows))
+            parse_text(grouped_doc([DONE_GROUP], rows), strict=True)
 
     def test_stale_groups_table_progress_is_rejected(self):
         rows = ["G0001 | 로그인 | 2026-12-01 | DONE | 50%"]
         with self.assertRaisesRegex(ProgressError, "G0001 cached progress is stale"):
-            parse_text(grouped_doc([DONE_GROUP], rows))
+            parse_text(grouped_doc([DONE_GROUP], rows), strict=True)
 
     def test_group_missing_from_table_is_rejected(self):
         with self.assertRaisesRegex(ProgressError, "groups missing from Groups table"):
-            parse_text(grouped_doc([DONE_GROUP, FAILED_GROUP], STANDARD_ROWS[:1]))
+            parse_text(grouped_doc([DONE_GROUP, FAILED_GROUP], STANDARD_ROWS[:1]), strict=True)
 
     def test_table_row_without_section_is_rejected(self):
         with self.assertRaisesRegex(ProgressError, "without a section"):
-            parse_text(grouped_doc([DONE_GROUP], STANDARD_ROWS[:2]))
+            parse_text(grouped_doc([DONE_GROUP], STANDARD_ROWS[:2]), strict=True)
 
     def test_duplicate_group_ids_are_rejected(self):
         with self.assertRaisesRegex(ProgressError, "duplicate group"):
@@ -102,7 +102,7 @@ class GroupedParseTests(unittest.TestCase):
     def test_group_progress_line_is_validated(self):
         stale = DONE_GROUP.replace("Progress: 100%", "Progress: 10%")
         with self.assertRaisesRegex(ProgressError, "group G0001: progress is stale"):
-            parse_text(grouped_doc([stale], STANDARD_ROWS[:1]))
+            parse_text(grouped_doc([stale], STANDARD_ROWS[:1]), strict=True)
 
     def test_failed_requires_fail_evidence(self):
         section = group_section("G0001", "x", [task("T1", "FAILED", validation="-")], "FAILED", "0%")
@@ -293,3 +293,72 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ROUNDED_GROUP = group_section(
+    "G0003", "검색", [task("T1", "DONE"), task("T2", "DONE"), task("T3", "TODO")],
+    "IN_PROGRESS", "67%", started="2026-12-03",
+)
+ROUNDED_ROW = "G0003 | 검색 | 2026-12-03 | IN_PROGRESS | 67%"
+
+
+class StaleCacheTests(unittest.TestCase):
+    """Cached Progress/Status cells are hints; the task rows are the truth."""
+
+    def test_rounded_cache_is_a_warning_not_an_error(self):
+        result = parse_text(grouped_doc([ROUNDED_GROUP], [ROUNDED_ROW]))
+        group = result["groups"][0]
+        self.assertEqual(group["progress"], 66.67)
+        self.assertEqual(group["epics"][0]["progress"], 66.67)
+        self.assertTrue(any("epic Core cached progress is stale" in s for s in result["stale"]))
+        with self.assertRaisesRegex(ProgressError, "stale"):
+            parse_text(grouped_doc([ROUNDED_GROUP], [ROUNDED_ROW]), strict=True)
+
+    def test_structural_errors_still_raise(self):
+        bad = ROUNDED_GROUP.replace("| T3 | Core |", "| T3 | Nope |")
+        with self.assertRaisesRegex(ProgressError, "unknown epic"):
+            parse_text(grouped_doc([bad], [ROUNDED_ROW]))
+
+    def test_refresh_caches_rewrites_cells(self):
+        from progress import refresh_caches
+
+        section = rhyme.refresh_section(rhyme.split_groups(ROUNDED_GROUP)[1][0])
+        self.assertIn("Progress: 66.67%", section.text)
+        self.assertIn("| Core | 1 | 66.67% | IN_PROGRESS | lead |", section.text)
+        self.assertEqual(refresh_caches(section.text, "Progress"), section.text)
+
+
+class StaleCacheCliTests(unittest.TestCase):
+    setUp = CliTests.setUp
+    tearDown = CliTests.tearDown
+    write = CliTests.write
+    cli = CliTests.cli
+
+    def test_overview_and_log_show_derived_values_with_notice(self):
+        self.write(grouped_doc([ROUNDED_GROUP], [ROUNDED_ROW]))
+        code, out, err = self.cli("overview")
+        self.assertEqual(code, 0, err)
+        self.assertIn("66.67%", out)
+        self.assertIn("참고:", err)
+        code, out, err = self.cli("log")
+        self.assertEqual(code, 0, err)
+        self.assertIn("66.67%", out)
+        code, out, _ = self.cli("overview", "--json")
+        self.assertTrue(json.loads(out)["stale"])
+
+    def test_sync_refreshes_section_and_archive_caches(self):
+        self.write(grouped_doc([ROUNDED_GROUP], [ROUNDED_ROW]))
+        archive = self.root / "progress-archive"
+        archive.mkdir()
+        stale_done = DONE_GROUP.replace("| Core | 1 | 100% |", "| Core | 1 | 99% |")
+        (archive / "G0001.md").write_text(stale_done.replace("Progress: 100%", "Progress: 99%"))
+        code, out, _ = self.cli("check")
+        self.assertEqual(code, 1)
+        self.assertTrue(json.loads(out)["stale"])
+        self.assertEqual(self.cli("sync")[0], 0)
+        code, out, err = self.cli("check")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("| Core | 1 | 66.67% | IN_PROGRESS | lead |", self.progress.read_text())
+        self.assertIn("Progress: 100%", (archive / "G0001.md").read_text())
+        _, _, err = self.cli("overview", "-c", "prdhe")
+        self.assertNotIn("참고:", err)

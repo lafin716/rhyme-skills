@@ -43,6 +43,7 @@ from progress import (  # noqa: E402
     has_groups_table,
     parse_group_section,
     parse_text,
+    refresh_caches,
     split_groups,
 )
 
@@ -195,6 +196,7 @@ def load_archive(directory: Path, warn=None) -> list[dict]:
             continue
         group["location"] = "archive"
         group["path"] = str(path)
+        group["stale"] = [f"{path.name}: {item}" for item in group["stale"]]
         groups.append(group)
     return groups
 
@@ -213,6 +215,7 @@ def load_active(progress_path: Path) -> tuple[dict, list[dict]]:
             "tasks": result["tasks"],
             "epics": result["epics"],
             "ready_tasks": result["ready_tasks"],
+            "stale": result["stale"],
         }
         groups = [group]
     else:
@@ -311,7 +314,13 @@ def replace_groups_table(preamble: str, table_lines: list[str]) -> str:
     raise ProgressError("missing Groups table")
 
 
+def refresh_section(section: GroupSection) -> GroupSection:
+    """Rewrite a section's cached Progress/Status cells from its task rows."""
+    return GroupSection(section.group_id, section.title, refresh_caches(section.text, "Progress"))
+
+
 def rebuild(preamble: str, sections: list[GroupSection]) -> str:
+    sections = [refresh_section(section) for section in sections]
     groups = [parse_group_section(section) for section in sections]
     text = replace_groups_table(preamble, render_groups_table(groups))
     for section in sections:
@@ -321,6 +330,27 @@ def rebuild(preamble: str, sections: list[GroupSection]) -> str:
     if not text.endswith("\n"):
         text += "\n"
     return text
+
+
+def collect_stale(result: dict | None, groups: list[dict]) -> list[str]:
+    """Cached values that disagree with the task-derived ones (warnings only)."""
+    items: list[str] = list(result["stale"]) if result else []
+    for group in groups:
+        if group.get("location") == "archive" or result is None:
+            items.extend(group.get("stale", []))
+    return list(dict.fromkeys(items))
+
+
+def print_stale_notice(stale: list[str]) -> None:
+    if not stale:
+        return
+    print(
+        f"참고: 저장된 진척률·상태 값 {len(stale)}건이 태스크 기준 계산과 달라 태스크 기준으로 "
+        "표시했습니다 (`rhyme.py sync`로 갱신).",
+        file=sys.stderr,
+    )
+    for item in stale:
+        print(f"  - {item}", file=sys.stderr)
 
 
 def set_last_updated(text: str, today: str) -> str:
@@ -335,13 +365,20 @@ def cmd_check(args) -> int:
     warnings: list[str] = []
     result = parse_text(path.read_text(encoding="utf-8"))
     archived = load_archive(archive_dir(path), warnings.append)
+    stale = collect_stale(result, archived)
     out = {
         "progress_file": str(path),
         "format": result["format"],
         "archive_dir": str(archive_dir(path)),
         "archived_groups": [g["group"] for g in archived],
         "archive_errors": warnings,
+        "stale": stale,
     }
+    if stale:
+        out["stale_hint"] = (
+            "cached Progress/Status values differ from the task rows; "
+            "run `rhyme.py sync` to rewrite them"
+        )
     if result["format"] == "grouped":
         out["groups"] = [
             {k: g[k] for k in ("group", "title", "status", "progress", "ready_tasks")}
@@ -355,7 +392,7 @@ def cmd_check(args) -> int:
     else:
         out["hint"] = "legacy layout; run `rhyme.py migrate` to convert into a group"
     print(json.dumps(out, ensure_ascii=False, indent=2))
-    return 1 if warnings else 0
+    return 1 if warnings or stale else 0
 
 
 def cmd_next_id(args) -> int:
@@ -396,22 +433,49 @@ def cmd_new_group(args) -> int:
 
 
 def cmd_sync(args) -> int:
-    """Regenerate the Groups index table from the group sections."""
+    """Rewrite cached Progress/Status values and the Groups table from the task rows."""
     path = find_progress(args)
     text = path.read_text(encoding="utf-8")
     preamble, sections = split_groups(text)
     if not sections and not has_groups_table(preamble):
-        raise UsageError("PROGRESS.md uses the legacy layout; run `rhyme.py migrate` first")
-    new_text = rebuild(preamble, sections)
-    parse_text(new_text)
-    if new_text == text:
-        print("Groups table already up to date")
+        new_text = refresh_caches(text, "Overall Progress")  # legacy layout
+    else:
+        new_text = rebuild(preamble, sections)
+    parse_text(new_text, strict=True)
+
+    changes: dict[Path, str] = {}
+    if new_text != text:
+        changes[path] = new_text
+    directory = archive_dir(path)
+    if directory.is_dir():
+        for archive_path in sorted(directory.iterdir()):
+            if not ARCHIVE_FILE.match(archive_path.name):
+                continue
+            try:
+                old = archive_path.read_text(encoding="utf-8")
+                _, parsed = split_groups(old)
+                if len(parsed) != 1:
+                    continue
+                prefix = old[: len(old) - len(parsed[0].text)]
+                refreshed = prefix + refresh_section(parsed[0]).text
+                parse_group_section(split_groups(refreshed)[1][0], strict=True)
+            except (ProgressError, OSError) as exc:
+                print(f"warning: {archive_path}: {exc}", file=sys.stderr)
+                continue
+            if refreshed != old:
+                changes[archive_path] = refreshed
+
+    if not changes:
+        print("cached values already up to date")
         return 0
     if args.dry_run:
-        sys.stdout.write(new_text)
+        for target, content in changes.items():
+            print(f"--- would update: {target}")
+            sys.stdout.write(content)
         return 0
-    path.write_text(new_text, encoding="utf-8")
-    print("Groups table updated")
+    for target, content in changes.items():
+        target.write_text(content, encoding="utf-8")
+        print(f"updated: {target}")
     return 0
 
 
@@ -447,7 +511,7 @@ def cmd_archive(args) -> int:
     keep: list[GroupSection] = []
     for section in sections:
         if section.group_id in targets:
-            archived = _with_completed(section.text, today)
+            archived = _with_completed(refresh_section(section).text, today)
             _, parsed = split_groups(archived)
             parse_group_section(parsed[0])
             outputs[directory / f"{section.group_id}.md"] = archived
@@ -563,10 +627,13 @@ def cmd_log(args) -> int:
         rows.append({**_group_brief(group), "tasks": tasks})
     if args.limit:
         rows = rows[-args.limit:]
+    stale = collect_stale(None, groups)
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
+    print_stale_notice(stale)
     if args.json:
-        print(json.dumps({"filter": describe_filter(selected), "groups": rows}, ensure_ascii=False, indent=2))
+        payload = {"filter": describe_filter(selected), "groups": rows, "stale": stale}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
     task_total = sum(len(r["tasks"]) for r in rows)
     print(f"# Rhymework Log\n\n필터: {describe_filter(selected)} · 그룹 {len(rows)}개 · 태스크 {task_total}개\n")
@@ -601,7 +668,10 @@ def cmd_overview(args) -> int:
     selected = resolve_filter(args, OVERVIEW_DEFAULT_MASK)
     warnings: list[str] = []
     include_archive = "done" in selected
-    groups = all_groups(path, warnings.append) if include_archive else load_active(path)[1]
+    result, groups = load_active(path)
+    if include_archive:
+        groups = all_groups(path, warnings.append)
+    stale = collect_stale(result, groups)
     rows = []
     for group in groups:
         if CATEGORY_OF_STATUS[group["status"]] not in selected:
@@ -620,8 +690,10 @@ def cmd_overview(args) -> int:
         )
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
+    print_stale_notice(stale)
     if args.json:
-        print(json.dumps({"filter": describe_filter(selected), "groups": rows}, ensure_ascii=False, indent=2))
+        payload = {"filter": describe_filter(selected), "groups": rows, "stale": stale}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
     print(f"# Rhymework Overview\n\n필터: {describe_filter(selected)} · 그룹 {len(rows)}개\n")
     if not rows:

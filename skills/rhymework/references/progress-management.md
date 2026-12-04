@@ -43,7 +43,8 @@ Progress: 50%
 - 그룹 섹션은 `## Gxxxx · 제목` heading부터 다음 그룹 heading(또는 파일 끝)까지다. 그룹 안의 하위 섹션은 `###`를 쓴다.
 - 그룹마다 `Request:`, `Started: YYYY-MM-DD`, `Progress:` 줄이 있다. 아카이브 시 `Completed: YYYY-MM-DD`가 추가된다.
 - Task ID는 그룹 안에서만 유일하면 되고 `Depends On`도 같은 그룹 안의 Task만 가리킨다. 다른 그룹 결과가 필요하면 이미 완료(아카이브)된 전제로 Decisions에 적는다.
-- `Groups` 표의 `Status`·`Progress`는 캐시다. 그룹 섹션을 고친 뒤 `rhyme.py sync`로 다시 만든다.
+- 진척률·상태의 원본은 Task 행(Status)뿐이다. Task `Progress`, Summary의 `Progress`·`Status`, `Progress:`/`Overall Progress:` 줄, `Groups` 표의 `Status`·`Progress`는 모두 캐시다. 조회·검증 스크립트는 항상 Task에서 다시 계산해 표시하고, 캐시가 다르면(반올림 67% vs 66.67% 포함) 오류가 아니라 `stale` 경고로만 알린다.
+- 그룹 섹션을 고친 뒤 `rhyme.py sync`로 캐시(섹션 셀·진척률 줄·Groups 표, `progress-archive/` 파일 포함)를 Task 기준 값으로 다시 쓴다. 캐시를 손으로 맞추지 않아도 된다.
 - 그룹 `Status`: Task 없음 → TODO; 모두 DONE → DONE; FAILED 있음 → FAILED; BLOCKED 있음 → BLOCKED; IN_PROGRESS/REVIEW/DONE 있음 → IN_PROGRESS; 그 외 TODO.
 
 Heading이 없는 예전 단일 목록 PROGRESS.md(legacy, `Overall Progress:` 한 줄 + Summary/Tasks)도 계속 읽힌다. 새 실행을 시작할 때 legacy 파일이면 `rhyme.py migrate --title "<기존 작업 제목>"`으로 그룹 하나로 감싼 뒤 새 그룹을 추가한다. migrate는 `PROGRESS.md.legacy.bak` 백업을 남긴다.
@@ -57,7 +58,7 @@ Heading이 없는 예전 단일 목록 PROGRESS.md(legacy, `Overall Progress:` �
 | 시점 | 명령 |
 |---|---|
 | 새 rhymework 실행 시작(프로젝트 모드) | `python3 <skill>/scripts/rhyme.py new-group --title "<요약>" --request "<원 요청 한 줄>"` → 출력된 ID가 이번 실행의 그룹 |
-| 그룹 섹션 갱신 후 | `rhyme.py sync` (Groups 표 재생성) → `rhyme.py check` |
+| 그룹 섹션 갱신 후 | `rhyme.py sync` (캐시·Groups 표 재생성) → `rhyme.py check` (stale·구조 오류면 종료 코드 1) |
 | 그룹의 모든 Task가 DONE(최종 보고 직전) | `rhyme.py archive` (DONE 그룹 전부, `-g G0003`로 지정 가능, `--dry-run` 지원) |
 | legacy 파일 전환 | `rhyme.py migrate --title "..."` |
 | 다음 ID 확인 | `rhyme.py next-id` (활성+아카이브 최대값 + 1) |

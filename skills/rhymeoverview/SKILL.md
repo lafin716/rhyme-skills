@@ -3,7 +3,7 @@ name: rhymeoverview
 description: rhymework가 PROGRESS.md에서 관리 중인 현재 그룹(G0001…)들의 상태·진척률·READY Task 현황을 요약한다. 상태 조건(시작전·실행중·완료·홀딩·오류)으로 거를 수 있다. "/rhymeoverview", "rhymework 현황", "진행 중인 그룹 진척률", "완료된 그룹만 보여줘" 같은 요청에 사용.
 argument-hint: "[-c 마스크 | -s 상태] [--json]"
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # rhymeoverview — rhymework 그룹 현황
@@ -37,4 +37,4 @@ PROGRESS.md는 현재 폴더·git 루트의 `PROGRESS.md` 또는 `docs/PROGRESS.
 
 ## 보고
 
-출력(그룹별 상태·진척률·Task 분류별 개수·READY Task)을 사용자 언어로 전달한다. 아카이브 대기 그룹이 있으면 `rhyme.py archive -g <Group>` 실행을 제안만 한다. 종료 코드 2는 인자 오류, 1은 PROGRESS.md 형식 오류다.
+출력(그룹별 상태·진척률·Task 분류별 개수·READY Task)을 사용자 언어로 전달한다. 아카이브 대기 그룹이 있으면 `rhyme.py archive -g <Group>` 실행을 제안만 한다. 종료 코드 2는 인자 오류, 1은 PROGRESS.md 구조 오류(알 수 없는 Epic, 순환 의존, 증거 없는 DONE/FAILED 등)다. 저장된 진척률·상태 캐시가 Task 기준 계산과 다른 것은 오류가 아니다: 값은 Task 기준으로 표시되고 stderr에 "참고: … `rhyme.py sync`로 갱신" 안내가 나온다. 이 경우 그 사실을 한 줄로 전하고 `rhyme.py sync` 실행을 제안만 한다.

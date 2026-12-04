@@ -102,7 +102,7 @@ class ProgressTests(unittest.TestCase):
         path = self.write_doc(progress_doc().replace("Overall Progress: 66.67%\n", ""))
 
         with self.assertRaisesRegex(ProgressError, "missing Overall Progress"):
-            parse_progress(path)
+            parse_progress(path, strict=True)
 
     def test_missing_summary_table_is_invalid(self):
         path = self.write_doc(
@@ -150,8 +150,8 @@ class ProgressTests(unittest.TestCase):
     def test_arbitrary_text_is_invalid(self):
         path = self.write_doc("nothing useful here\n")
 
-        with self.assertRaisesRegex(ProgressError, "missing Overall Progress"):
-            parse_progress(path)
+        with self.assertRaisesRegex(ProgressError, "missing Summary table"):
+            parse_progress(path, strict=True)
 
     def test_fenced_example_tables_are_ignored(self):
         doc = textwrap.dedent(
@@ -369,8 +369,8 @@ class ProgressTests(unittest.TestCase):
             )
         )
 
-        with self.assertRaisesRegex(ProgressError, "finite percentage"):
-            parse_progress(path)
+        with self.assertRaisesRegex(ProgressError, "not a percentage|finite percentage"):
+            parse_progress(path, strict=True)
 
     def test_duplicate_epic_is_invalid(self):
         path = self.write_doc(
@@ -393,7 +393,7 @@ class ProgressTests(unittest.TestCase):
         path = self.write_doc(progress_doc(overall="66.60%"))
 
         with self.assertRaisesRegex(ProgressError, "overall progress is stale"):
-            parse_progress(path)
+            parse_progress(path, strict=True)
 
     def test_incomplete_project_never_displays_or_accepts_rounded_100_percent(self):
         task_rows = [
@@ -420,7 +420,7 @@ class ProgressTests(unittest.TestCase):
             task_rows=task_rows,
         )
         with self.assertRaisesRegex(ProgressError, "overall progress is stale"):
-            parse_progress(self.write_doc(stale))
+            parse_progress(self.write_doc(stale), strict=True)
 
     def test_split_table_line_preserves_empty_outer_cells(self):
         path = self.write_doc(
@@ -481,7 +481,7 @@ class ProgressTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(ProgressError, "cached progress is stale"):
-            parse_progress(path)
+            parse_progress(path, strict=True)
 
     def test_stale_summary_status_is_rejected(self):
         path = self.write_doc(
@@ -496,7 +496,7 @@ class ProgressTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(ProgressError, "cached status is stale"):
-            parse_progress(path)
+            parse_progress(path, strict=True)
 
     def test_epic_status_rules(self):
         cases = [

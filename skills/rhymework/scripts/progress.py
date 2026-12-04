@@ -79,7 +79,7 @@ class ProgressError(ValueError):
 class Epic:
     name: str
     weight: float
-    progress: float
+    progress: float | None
     status: str
     owner: str
 
@@ -94,37 +94,45 @@ class Task:
     model: str
     reasoning: str
     status: str
-    progress: float
+    progress: float | None
     depends_on: tuple[str, ...]
     validation: str
 
 
-def parse_progress(path: Path) -> dict:
+def parse_progress(path: Path, strict: bool = False) -> dict:
     """Validate a PROGRESS.md file (grouped or legacy) and summarise it."""
-    return parse_text(path.read_text(encoding="utf-8"))
+    return parse_text(path.read_text(encoding="utf-8"), strict)
 
 
-def parse_text(text: str) -> dict:
-    """Validate PROGRESS.md content (grouped or legacy) and summarise it."""
+def parse_text(text: str, strict: bool = False) -> dict:
+    """Validate PROGRESS.md content (grouped or legacy) and summarise it.
+
+    Progress and status are always derived from the task rows. Cached values
+    (task/epic Progress, epic Status, the Progress line and the Groups table)
+    that disagree are reported in ``stale``; with ``strict`` the first one
+    raises ProgressError instead.
+    """
     preamble, sections = split_groups(text)
     if not sections and not has_groups_table(preamble):
-        result = parse_flat(text)
+        result = parse_flat(text, strict=strict)
         result["format"] = "legacy"
         return result
-    return _parse_grouped(preamble, sections)
+    return _parse_grouped(preamble, sections, strict)
 
 
-def parse_flat(text: str, progress_label: str = "Overall Progress") -> dict:
+def parse_flat(text: str, progress_label: str = "Overall Progress", strict: bool = False) -> dict:
     """Validate one Summary/Tasks pair. Used for legacy files and each group."""
+    stale: list[str] = []
     visible_text = _strip_fenced_blocks(text)
-    overall_cached = _parse_overall_progress(visible_text, progress_label)
+    overall_cached = _parse_overall_progress(visible_text, progress_label, stale)
     tables = _extract_tables(visible_text)
     summary_rows = _rows_for_columns(tables, SUMMARY_COLUMNS, "Summary")
     task_rows = _rows_for_columns(tables, TASK_COLUMNS, "Tasks")
 
     epics = [_parse_epic(row) for row in summary_rows]
     tasks = [_parse_task(row) for row in task_rows]
-    _validate(epics, tasks, overall_cached, progress_label)
+    _validate(epics, tasks, overall_cached, progress_label, stale)
+    _raise_if_strict(stale, strict)
     epic_results = _epic_results(epics, tasks)
     overall = _overall_progress(epics, epic_results)
     ready = _ready_tasks(tasks)
@@ -160,6 +168,7 @@ def parse_flat(text: str, progress_label: str = "Overall Progress") -> dict:
             for task in tasks
         ],
         "status": _derive_group_status(tasks),
+        "stale": stale,
         "rules": {
             "ready": "TODO tasks whose dependencies are all DONE.",
             "task_progress": "DONE is 100%; every other status is 0%.",
@@ -215,10 +224,10 @@ def split_groups(text: str) -> tuple[str, list[GroupSection]]:
     ]
 
 
-def parse_group_section(section: GroupSection) -> dict:
+def parse_group_section(section: GroupSection, strict: bool = False) -> dict:
     """Validate one group section and return its summary."""
     try:
-        result = parse_flat(section.text, "Progress")
+        result = parse_flat(section.text, "Progress", strict)
     except ProgressError as exc:
         raise ProgressError(f"group {section.group_id}: {exc}") from exc
     visible = _strip_fenced_blocks(section.text)
@@ -240,6 +249,7 @@ def parse_group_section(section: GroupSection) -> dict:
             "started": started,
             "completed": _field(visible, "Completed"),
             "progress": result.pop("overall_progress"),
+            "stale": [f"group {section.group_id}: {item}" for item in result["stale"]],
         }
     )
     result.pop("rules", None)
@@ -263,9 +273,10 @@ def _field(text: str, label: str) -> str:
     return matches[0] if matches else ""
 
 
-def _parse_grouped(preamble: str, sections: list[GroupSection]) -> dict:
+def _parse_grouped(preamble: str, sections: list[GroupSection], strict: bool = False) -> dict:
     _reject_duplicates([section.group_id for section in sections], "group")
-    groups = [parse_group_section(section) for section in sections]
+    groups = [parse_group_section(section, strict) for section in sections]
+    stale: list[str] = [item for group in groups for item in group["stale"]]
 
     visible = _strip_fenced_blocks(preamble)
     index_rows = _rows_for_columns(_extract_tables(visible), GROUP_COLUMNS, "Groups")
@@ -279,42 +290,65 @@ def _parse_grouped(preamble: str, sections: list[GroupSection]) -> dict:
     missing = [group_id for group_id in section_ids if group_id not in indexed]
     extra = [group_id for group_id in indexed if group_id not in section_ids]
     if missing:
-        raise ProgressError(f"groups missing from Groups table: {missing}")
+        stale.append(f"groups missing from Groups table: {missing}")
     if extra:
-        raise ProgressError(f"Groups table lists groups without a section: {extra}")
+        stale.append(f"Groups table lists groups without a section: {extra}")
     for group in groups:
-        row = indexed[group["group"]]
-        status = _required(row, "Status")
-        if status not in GROUP_STATUSES:
-            raise ProgressError(
-                f"invalid group status {status!r}; expected one of {sorted(GROUP_STATUSES)}"
-            )
+        row = indexed.get(group["group"])
+        if row is None:
+            continue
+        status = row.get("Status", "").strip()
         if status != group["status"]:
-            raise ProgressError(
+            stale.append(
                 f"group {group['group']} cached status is stale: {status} != {group['status']}"
             )
-        cached = _parse_percent(_required(row, "Progress"), "Group Progress")
-        if not _close(cached, group["progress"]):
-            raise ProgressError(
+        cached = _cached_percent(row.get("Progress", ""))
+        if cached is None or not _close(cached, group["progress"]):
+            stale.append(
                 f"group {group['group']} cached progress is stale: "
-                f"{cached}% != {group['progress']}%"
+                f"{_show(cached)}% != {group['progress']}%"
             )
+    _raise_if_strict(stale, strict)
 
     return {
         "format": "grouped",
+        "stale": stale,
         "groups": groups,
         "ready_tasks": {group["group"]: group["ready_tasks"] for group in groups},
         "archivable": [group["group"] for group in groups if group["status"] == "DONE"],
     }
 
 
-def _parse_overall_progress(text: str, label: str = "Overall Progress") -> float | None:
+def _parse_overall_progress(
+    text: str, label: str = "Overall Progress", stale: list[str] | None = None
+) -> float | None:
     matches = re.findall(rf"(?im)^\s*{re.escape(label)}\s*:\s*([^\n]+?)\s*$", text)
-    if not matches:
-        raise ProgressError(f"missing {label}")
     if len(matches) > 1:
         raise ProgressError(f"duplicate {label}")
-    return _parse_percent(matches[0], label)
+    value = _cached_percent(matches[0]) if matches else None
+    if value is None:
+        message = f"missing {label}" if not matches else f"{label} is not a percentage: {matches[0]!r}"
+        if stale is None:
+            raise ProgressError(message)
+        stale.append(message)
+    return value
+
+
+def _cached_percent(value: str) -> float | None:
+    """Parse a cached percentage; None when absent or malformed (it is recomputed)."""
+    try:
+        return _parse_percent(value, "cached progress")
+    except ProgressError:
+        return None
+
+
+def _show(value: float | None) -> str:
+    return "?" if value is None else f"{value:g}"
+
+
+def _raise_if_strict(stale: list[str], strict: bool) -> None:
+    if strict and stale:
+        raise ProgressError(stale[0])
 
 
 def _strip_fenced_blocks(text: str) -> str:
@@ -406,8 +440,8 @@ def _parse_epic(row: dict[str, str]) -> Epic:
     return Epic(
         name=_required(row, "Epic"),
         weight=_parse_number(_required(row, "Weight"), "Weight"),
-        progress=_parse_percent(_required(row, "Progress"), "Summary Progress"),
-        status=_parse_status(_required(row, "Status")),
+        progress=_cached_percent(row.get("Progress", "")),
+        status=row.get("Status", "").strip(),
         owner=_required(row, "Owner"),
     )
 
@@ -422,7 +456,7 @@ def _parse_task(row: dict[str, str]) -> Task:
         model=_required(row, "Model"),
         reasoning=_required(row, "Reasoning"),
         status=_parse_status(_required(row, "Status")),
-        progress=_parse_percent(_required(row, "Progress"), "Task Progress"),
+        progress=_cached_percent(row.get("Progress", "")),
         depends_on=_parse_dependencies(row.get("Depends On", "")),
         validation=row.get("Validation", "").strip(),
     )
@@ -484,7 +518,10 @@ def _validate(
     tasks: list[Task],
     overall_cached: float | None,
     progress_label: str = "Overall Progress",
+    stale: list[str] | None = None,
 ) -> None:
+    if stale is None:
+        stale = []
     _reject_duplicates([epic.name for epic in epics], "epic")
     _reject_duplicates([task.task_id for task in tasks], "task ID")
 
@@ -499,9 +536,9 @@ def _validate(
             if dep not in task_ids:
                 raise ProgressError(f"task {task.task_id} depends on unknown task {dep!r}")
         expected = _derived_task_progress(task)
-        if not _close(task.progress, expected):
-            raise ProgressError(
-                f"task {task.task_id} cached progress is stale: {task.progress}% != {expected}%"
+        if task.progress is None or not _close(task.progress, expected):
+            stale.append(
+                f"task {task.task_id} cached progress is stale: {_show(task.progress)}% != {expected:g}%"
             )
         if task.status == "DONE" and not task.validation.startswith("PASS: "):
             raise ProgressError(f"task {task.task_id} is DONE without PASS validation evidence")
@@ -530,13 +567,13 @@ def _validate(
         result = epic_results[epic.name]
         epic_tasks = _tasks_for_epic(tasks, epic.name)
         displayed_progress = _display_percent(result["progress"], _all_tasks_done(epic_tasks))
-        if not _close(epic.progress, displayed_progress):
-            raise ProgressError(
+        if epic.progress is None or not _close(epic.progress, displayed_progress):
+            stale.append(
                 f"epic {epic.name} cached progress is stale: "
-                f"{epic.progress}% != {displayed_progress}%"
+                f"{_show(epic.progress)}% != {displayed_progress}%"
             )
         if epic.status != result["status"]:
-            raise ProgressError(
+            stale.append(
                 f"epic {epic.name} cached status is stale: {epic.status} != {result['status']}"
             )
 
@@ -544,7 +581,7 @@ def _validate(
         overall = _overall_progress(epics, epic_results)
         displayed_overall = _display_percent(overall, _all_tasks_done(tasks))
         if not _close(overall_cached, displayed_overall):
-            raise ProgressError(
+            stale.append(
                 f"{progress_label.lower()} is stale: {overall_cached}% != {displayed_overall}%"
             )
 
@@ -685,6 +722,71 @@ def _close(left: float, right: float) -> bool:
     return abs(left - right) <= EPSILON
 
 
+def refresh_caches(text: str, progress_label: str = "Overall Progress") -> str:
+    """Rewrite cached Progress/Status cells and the progress line from the tasks.
+
+    Only cells whose value differs are rewritten; fenced blocks are untouched.
+    """
+    result = parse_flat(text, progress_label)
+    epic_values = {e["epic"]: (e["progress"], e["status"]) for e in result["epics"]}
+    task_values = {t["id"]: t["progress"] for t in result["tasks"]}
+    lines = text.splitlines(keepends=True)
+    fence: str | None = None
+    kind: str | None = None
+    headers: list[str] = []
+    label_done = False
+    for index, line in enumerate(lines):
+        marker = _fence_marker(line)
+        if marker:
+            fence = marker if fence is None else (None if marker == fence else fence)
+            kind = None
+            continue
+        if fence is not None:
+            continue
+        if not _is_table_line(line):
+            kind = None
+            match = re.match(rf"(?i)^(\s*{re.escape(progress_label)}\s*:\s*)(.*?)(\s*)$", line)
+            if match and not label_done:
+                label_done = True
+                lines[index] = f"{match.group(1)}{_percent_text(result['overall_progress'])}{match.group(3)}"
+            continue
+        if kind is None:
+            if index + 1 < len(lines) and _is_table_line(lines[index + 1]) and _is_separator_line(lines[index + 1]):
+                headers = _split_table_line(line)
+                if all(c in headers for c in TASK_COLUMNS):
+                    kind = "tasks"
+                elif all(c in headers for c in SUMMARY_COLUMNS):
+                    kind = "summary"
+                else:
+                    kind = "other"
+            continue
+        if kind == "other" or _is_separator_line(line):
+            continue
+        cells = _split_table_line(line)
+        if len(cells) != len(headers):
+            continue
+        row = dict(zip(headers, cells))
+        updates: dict[str, str] = {}
+        if kind == "tasks" and row["ID"] in task_values:
+            updates["Progress"] = _percent_text(task_values[row["ID"]], row["Progress"])
+        elif kind == "summary" and row["Epic"] in epic_values:
+            progress, status = epic_values[row["Epic"]]
+            updates["Progress"] = _percent_text(progress, row["Progress"])
+            updates["Status"] = status
+        if all(row[k] == v for k, v in updates.items()):
+            continue
+        row.update(updates)
+        ending = "\n" if line.endswith("\n") else ""
+        lines[index] = "| " + " | ".join(row[h] for h in headers) + " |" + ending
+    return "".join(lines)
+
+
+def _percent_text(value: float, like: str = "%") -> str:
+    """Format a percentage, keeping the cell's ``%`` style when one exists."""
+    text = f"{value:g}"
+    return text + "%" if like.strip().endswith("%") or not like.strip() else text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("progress_file", type=Path)
@@ -700,7 +802,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
-    return 0
+    for item in result["stale"]:
+        print(f"stale cache (values above are derived from tasks): {item}", file=sys.stderr)
+    return 1 if result["stale"] else 0
 
 
 if __name__ == "__main__":
