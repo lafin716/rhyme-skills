@@ -4,11 +4,12 @@
 Subcommands:
   check       validate PROGRESS.md and the archive
   next-id     print the next free group ID (G0001, G0002, ...)
-  new-group   append a new group section and Groups row
-  sync        regenerate the Groups index table from the group sections
+  new-work    create docs/plans/<NNN>-<name>/progress.md holding one group
+  new-group   append a new group section and Groups row to a root PROGRESS.md
+  sync        rewrite cached values in PROGRESS.md, the archive and work folders
   archive     move DONE groups to progress-archive/<Group>.md
   migrate     wrap a legacy single-list PROGRESS.md into one group
-  log         task log over archived + active groups (rhymelog)
+  log         task log over archived, active and work-folder groups (rhymelog)
   overview    per-group status and progress (rhymeoverview)
 
 Status filters (log/overview):
@@ -50,6 +51,10 @@ from progress import (  # noqa: E402
 SKILL_DIR = Path(__file__).resolve().parents[1]
 ARCHIVE_DIR_NAME = "progress-archive"
 ARCHIVE_FILE = re.compile(r"^(G\d{4,})\.md$")
+WORK_FOLDER = re.compile(r"^(\d{3,})-\S+$")
+WORK_FILE_NAME = "progress.md"
+DEFAULT_PLANS = "docs/plans"
+ROADMAP_ROW = re.compile(r"(?m)^\|\s*(\d{3,})\s")
 STATUS_LABELS = {
     "TODO": "시작전",
     "IN_PROGRESS": "실행중",
@@ -170,6 +175,37 @@ def archive_dir(progress_path: Path) -> Path:
     return progress_path.parent / ARCHIVE_DIR_NAME
 
 
+def plans_dir(args: argparse.Namespace, progress_path: Path) -> Path:
+    """Folder holding the work folders, next to (or under docs/ of) the project root."""
+    if getattr(args, "root", None):
+        root = Path(args.root).expanduser()
+    else:
+        parent = progress_path.parent
+        root = parent.parent if parent.name == "docs" else parent
+        if not getattr(args, "progress", None) and not progress_path.is_file():
+            root = _git_root(Path.cwd()) or root
+    return root / (getattr(args, "plans", None) or DEFAULT_PLANS)
+
+
+def work_files(plans: Path) -> list[Path]:
+    if not plans.is_dir():
+        return []
+    return [
+        folder / WORK_FILE_NAME
+        for folder in sorted(plans.iterdir())
+        if WORK_FOLDER.match(folder.name) and (folder / WORK_FILE_NAME).is_file()
+    ]
+
+
+def locate(args: argparse.Namespace) -> tuple[Path, Path]:
+    """Return (PROGRESS.md path, plans dir). PROGRESS.md may be absent if work folders exist."""
+    path = find_progress(args, must_exist=False)
+    plans = plans_dir(args, path)
+    if not path.is_file() and not work_files(plans) and not archive_dir(path).is_dir():
+        find_progress(args)  # raises the usual "not found" error
+    return path, plans
+
+
 # ---------------------------------------------------------------- loading
 
 
@@ -201,7 +237,29 @@ def load_archive(directory: Path, warn=None) -> list[dict]:
     return groups
 
 
+def load_works(plans: Path, warn=None) -> list[dict]:
+    groups: list[dict] = []
+    for path in work_files(plans):
+        label = f"{path.parent.name}/{path.name}"
+        try:
+            _, sections = split_groups(path.read_text(encoding="utf-8"))
+            if len(sections) != 1:
+                raise ProgressError(f"expected exactly one group section, found {len(sections)}")
+            group = parse_group_section(sections[0])
+        except (ProgressError, OSError) as exc:
+            if warn:
+                warn(f"{path}: {exc}")
+            continue
+        group["location"] = "work"
+        group["path"] = str(path)
+        group["stale"] = [f"{label}: {item}" for item in group["stale"]]
+        groups.append(group)
+    return groups
+
+
 def load_active(progress_path: Path) -> tuple[dict, list[dict]]:
+    if not progress_path.is_file():
+        return {"format": "none", "stale": [], "groups": [], "archivable": []}, []
     result = parse_text(progress_path.read_text(encoding="utf-8"))
     if result["format"] == "legacy":
         group = {
@@ -226,14 +284,19 @@ def load_active(progress_path: Path) -> tuple[dict, list[dict]]:
     return result, groups
 
 
-def all_groups(progress_path: Path, warn=None) -> list[dict]:
+def all_groups(progress_path: Path, warn=None, plans: Path | None = None) -> list[dict]:
     _, active = load_active(progress_path)
     archived = load_archive(archive_dir(progress_path), warn)
-    active_ids = {g["group"] for g in active}
-    dupes = [g["group"] for g in archived if g["group"] in active_ids]
+    works = load_works(plans, warn) if plans else []
+    dupes = duplicate_ids(active + archived + works)
     if dupes and warn:
-        warn(f"group IDs both active and archived: {dupes}")
-    return sorted(archived + active, key=_group_sort_key)
+        warn(f"group IDs used more than once: {dupes}")
+    return sorted(archived + active + works, key=_group_sort_key)
+
+
+def duplicate_ids(groups: list[dict]) -> list[str]:
+    ids = [group["group"] for group in groups]
+    return sorted({group_id for group_id in ids if ids.count(group_id) > 1})
 
 
 def _group_sort_key(group: dict) -> tuple[int, int, str]:
@@ -243,8 +306,8 @@ def _group_sort_key(group: dict) -> tuple[int, int, str]:
     return (1, 0, group_id)
 
 
-def next_group_id(progress_path: Path) -> str:
-    numbers = [0]
+def used_group_numbers(progress_path: Path, plans: Path | None = None) -> list[int]:
+    numbers: list[int] = []
     if progress_path.is_file():
         _, sections = split_groups(progress_path.read_text(encoding="utf-8"))
         numbers += [group_number(s.group_id) for s in sections]
@@ -254,7 +317,28 @@ def next_group_id(progress_path: Path) -> str:
             match = ARCHIVE_FILE.match(path.name)
             if match:
                 numbers.append(group_number(match.group(1)))
-    return f"G{max(numbers) + 1:04d}"
+    for path in work_files(plans) if plans else []:
+        _, sections = split_groups(path.read_text(encoding="utf-8"))
+        numbers += [group_number(s.group_id) for s in sections]
+    return numbers
+
+
+def next_number(progress_path: Path, plans: Path | None = None) -> int:
+    """Next free number, also skipping numbers reserved by work folders and the roadmap."""
+    numbers = [0] + used_group_numbers(progress_path, plans)
+    if plans and plans.is_dir():
+        for folder in plans.iterdir():
+            match = WORK_FOLDER.match(folder.name)
+            if match and folder.is_dir():
+                numbers.append(int(match.group(1)))
+    roadmap = plans.parent / "ROADMAP.md" if plans else None
+    if roadmap and roadmap.is_file():
+        numbers += [int(n) for n in ROADMAP_ROW.findall(roadmap.read_text(encoding="utf-8"))]
+    return max(numbers) + 1
+
+
+def next_group_id(progress_path: Path, plans: Path | None = None) -> str:
+    return f"G{next_number(progress_path, plans):04d}"
 
 
 # ---------------------------------------------------------------- rendering
@@ -336,7 +420,7 @@ def collect_stale(result: dict | None, groups: list[dict]) -> list[str]:
     """Cached values that disagree with the task-derived ones (warnings only)."""
     items: list[str] = list(result["stale"]) if result else []
     for group in groups:
-        if group.get("location") == "archive" or result is None:
+        if group.get("location") in ("archive", "work") or result is None:
             items.extend(group.get("stale", []))
     return list(dict.fromkeys(items))
 
@@ -361,14 +445,19 @@ def set_last_updated(text: str, today: str) -> str:
 
 
 def cmd_check(args) -> int:
-    path = find_progress(args)
+    path, plans = locate(args)
     warnings: list[str] = []
-    result = parse_text(path.read_text(encoding="utf-8"))
+    result, active = load_active(path)
     archived = load_archive(archive_dir(path), warnings.append)
-    stale = collect_stale(result, archived)
+    works = load_works(plans, warnings.append)
+    stale = collect_stale(result, archived + works)
     out = {
-        "progress_file": str(path),
+        "progress_file": str(path) if path.is_file() else None,
         "format": result["format"],
+        "works": [
+            {k: g[k] for k in ("group", "title", "status", "progress", "ready_tasks", "path")}
+            for g in works
+        ],
         "archive_dir": str(archive_dir(path)),
         "archived_groups": [g["group"] for g in archived],
         "archive_errors": warnings,
@@ -385,19 +474,62 @@ def cmd_check(args) -> int:
             for g in result["groups"]
         ]
         out["archivable"] = result["archivable"]
-        active_ids = {g["group"] for g in result["groups"]}
-        clash = sorted(active_ids & set(out["archived_groups"]))
-        if clash:
-            warnings.append(f"group IDs both active and archived: {clash}")
-    else:
+    elif result["format"] == "legacy":
         out["hint"] = "legacy layout; run `rhyme.py migrate` to convert into a group"
+    clash = duplicate_ids(active + archived + works)
+    if clash:
+        warnings.append(f"group IDs used more than once: {clash}")
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 1 if warnings or stale else 0
 
 
 def cmd_next_id(args) -> int:
-    print(next_group_id(find_progress(args, must_exist=False)))
+    path = find_progress(args, must_exist=False)
+    print(next_group_id(path, plans_dir(args, path)))
     return 0
+
+
+def cmd_new_work(args) -> int:
+    """Create progress.md for one work folder, reusing the folder rhymeqna made if given."""
+    path = find_progress(args, must_exist=False)
+    plans = plans_dir(args, path)
+    today = args.date or dt.date.today().isoformat()
+    if args.folder:
+        folder_name = args.folder
+        if not WORK_FOLDER.match(folder_name) or re.search(r"[\\/|]", folder_name):
+            raise UsageError(f"--folder must look like 001-name, got {folder_name!r}")
+    else:
+        if not re.fullmatch(r"[^\s\\/|]+", args.name):
+            raise UsageError(f"--name must not contain spaces or separators, got {args.name!r}")
+        folder_name = f"{next_number(path, plans):03d}-{args.name}"
+    target = plans / folder_name / WORK_FILE_NAME
+    if target.exists():
+        raise UsageError(f"already exists: {target}; continue that work instead")
+    number = int(WORK_FOLDER.match(folder_name).group(1))
+    if number < 1 or number in used_group_numbers(path, plans):
+        number = next_number(path, plans)  # folder number already names another group
+    group_id = f"G{number:04d}"
+    body = render_new_section(group_id, args.title, args.request, today)
+    parse_group_section(split_groups(body)[1][0])
+    if args.dry_run:
+        print(f"--- would create: {target}")
+        sys.stdout.write(body)
+        return 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(body, encoding="utf-8")
+    print(f"{group_id} {target}")
+    return 0
+
+
+def render_new_section(group_id: str, title: str, request: str | None, today: str) -> str:
+    body = (SKILL_DIR / "templates" / "PROGRESS_GROUP.md").read_text(encoding="utf-8")
+    return (
+        body.replace("{{group}}", group_id)
+        .replace("{{title}}", cell(title))
+        .replace("{{request}}", cell(request or title))
+        .replace("{{date}}", today)
+        .lstrip("\n")
+    )
 
 
 def cmd_new_group(args) -> int:
@@ -412,14 +544,8 @@ def cmd_new_group(args) -> int:
     if not sections and not has_groups_table(preamble):
         raise UsageError("PROGRESS.md uses the legacy layout; run `rhyme.py migrate` first")
     parse_text(text)  # refuse to touch an invalid file
-    group_id = next_group_id(path)
-    body = (SKILL_DIR / "templates" / "PROGRESS_GROUP.md").read_text(encoding="utf-8")
-    body = (
-        body.replace("{{group}}", group_id)
-        .replace("{{title}}", cell(args.title))
-        .replace("{{request}}", cell(args.request or args.title))
-        .replace("{{date}}", today)
-    )
+    group_id = next_group_id(path, plans_dir(args, path))
+    body = render_new_section(group_id, args.title, args.request, today)
     _, new_sections = split_groups(body)
     new_text = set_last_updated(rebuild(preamble, sections + new_sections), today)
     parse_text(new_text)
@@ -434,18 +560,29 @@ def cmd_new_group(args) -> int:
 
 def cmd_sync(args) -> int:
     """Rewrite cached Progress/Status values and the Groups table from the task rows."""
-    path = find_progress(args)
-    text = path.read_text(encoding="utf-8")
-    preamble, sections = split_groups(text)
-    if not sections and not has_groups_table(preamble):
-        new_text = refresh_caches(text, "Overall Progress")  # legacy layout
-    else:
-        new_text = rebuild(preamble, sections)
-    parse_text(new_text, strict=True)
-
+    path, plans = locate(args)
     changes: dict[Path, str] = {}
-    if new_text != text:
-        changes[path] = new_text
+    if path.is_file():
+        text = path.read_text(encoding="utf-8")
+        preamble, sections = split_groups(text)
+        if not sections and not has_groups_table(preamble):
+            new_text = refresh_caches(text, "Overall Progress")  # legacy layout
+        else:
+            new_text = rebuild(preamble, sections)
+        parse_text(new_text, strict=True)
+        if new_text != text:
+            changes[path] = new_text
+    failed = False
+    for work_path in work_files(plans):
+        try:
+            old = work_path.read_text(encoding="utf-8")
+            refreshed = refresh_work(old, dt.date.today().isoformat())
+        except (ProgressError, OSError) as exc:
+            print(f"error: {work_path}: {exc}", file=sys.stderr)
+            failed = True
+            continue
+        if refreshed != old:
+            changes[work_path] = refreshed
     directory = archive_dir(path)
     if directory.is_dir():
         for archive_path in sorted(directory.iterdir()):
@@ -466,17 +603,33 @@ def cmd_sync(args) -> int:
                 changes[archive_path] = refreshed
 
     if not changes:
-        print("cached values already up to date")
-        return 0
+        if not failed:
+            print("cached values already up to date")
+        return 1 if failed else 0
     if args.dry_run:
         for target, content in changes.items():
             print(f"--- would update: {target}")
             sys.stdout.write(content)
-        return 0
+        return 1 if failed else 0
     for target, content in changes.items():
         target.write_text(content, encoding="utf-8")
         print(f"updated: {target}")
-    return 0
+    return 1 if failed else 0
+
+
+def refresh_work(text: str, today: str) -> str:
+    """Refresh cached values and keep the Completed line in step with the derived status."""
+    preamble, sections = split_groups(text)
+    if len(sections) != 1:
+        raise ProgressError(f"expected exactly one group section, found {len(sections)}")
+    body = refresh_section(sections[0]).text
+    if parse_group_section(split_groups(body)[1][0])["status"] == "DONE":
+        if not re.search(r"(?m)^\s*Completed\s*:", body):
+            body = _with_completed(body, today)
+    else:
+        body = re.sub(r"(?m)^[ \t]*Completed[ \t]*:.*\n", "", body, count=1)
+    parse_group_section(split_groups(body)[1][0], strict=True)
+    return preamble + body
 
 
 def cmd_archive(args) -> int:
@@ -610,10 +763,10 @@ def _demote_headings(text: str) -> str:
 
 
 def cmd_log(args) -> int:
-    path = find_progress(args)
+    path, plans = locate(args)
     selected = resolve_filter(args)
     warnings: list[str] = []
-    groups = all_groups(path, warnings.append)
+    groups = all_groups(path, warnings.append, plans)
     if args.group:
         wanted = {g.upper() for g in args.group}
         groups = [g for g in groups if g["group"] in wanted]
@@ -642,7 +795,7 @@ def cmd_log(args) -> int:
         return 0
     for row in rows:
         period = row["started"] + (f" → {row['completed']}" if row["completed"] else "")
-        where = "아카이브" if row["location"] == "archive" else "활성"
+        where = location_label(row)
         print(f"## {row['group']} · {row['title']}\n")
         print(
             f"{STATUS_LABELS[row['status']]} ({row['status']}) · {fmt_percent(row['progress'])}"
@@ -664,13 +817,15 @@ def cmd_log(args) -> int:
 
 
 def cmd_overview(args) -> int:
-    path = find_progress(args)
+    path, plans = locate(args)
     selected = resolve_filter(args, OVERVIEW_DEFAULT_MASK)
     warnings: list[str] = []
     include_archive = "done" in selected
     result, groups = load_active(path)
     if include_archive:
-        groups = all_groups(path, warnings.append)
+        groups = all_groups(path, warnings.append, plans)
+    else:
+        groups = sorted(groups + load_works(plans, warnings.append), key=_group_sort_key)
     stale = collect_stale(result, groups)
     rows = []
     for group in groups:
@@ -704,7 +859,7 @@ def cmd_overview(args) -> int:
     print("| " + " | ".join(header) + " |")
     print("|" + "|".join(["---"] * 2 + ["---", "---:"] + ["---:"] * 5 + ["---"] * 4) + "|")
     for row in rows:
-        where = "아카이브" if row["location"] == "archive" else "활성"
+        where = location_label(row)
         if row["archivable"]:
             where = "활성 (아카이브 대기)"
         cells = [
@@ -724,6 +879,12 @@ def cmd_overview(args) -> int:
     return 0
 
 
+def location_label(row: dict) -> str:
+    if row["location"] == "work":
+        return f"작업 폴더 {Path(row['path']).parent.name}"
+    return "아카이브" if row["location"] == "archive" else "활성"
+
+
 def _group_brief(group: dict) -> dict:
     return {
         "group": group["group"],
@@ -733,6 +894,7 @@ def _group_brief(group: dict) -> dict:
         "started": group.get("started", ""),
         "completed": group.get("completed", ""),
         "location": group["location"],
+        "path": group["path"],
     }
 
 
@@ -746,6 +908,7 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--progress", help="PROGRESS.md path (default: auto-detect)")
     common.add_argument("--root", help="project root to search for PROGRESS.md")
+    common.add_argument("--plans", help=f"work folders under the project root (default: {DEFAULT_PLANS})")
     filters = argparse.ArgumentParser(add_help=False)
     filters.add_argument("-c", dest="mask", help="status mask p r d h e, e.g. 0001 = 오류")
     filters.add_argument("-s", dest="status", help="status list, e.g. e,h or 오류,홀딩")
@@ -754,6 +917,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", parents=[common]).set_defaults(func=cmd_check)
     sub.add_parser("next-id", parents=[common]).set_defaults(func=cmd_next_id)
+
+    p = sub.add_parser("new-work", parents=[common])
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--name", help="short work name; the next number is prefixed")
+    target.add_argument("--folder", help="existing or exact folder name, e.g. 001-booking")
+    p.add_argument("--title", required=True)
+    p.add_argument("--request")
+    p.add_argument("--date")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_new_work)
 
     p = sub.add_parser("new-group", parents=[common])
     p.add_argument("--title", required=True)

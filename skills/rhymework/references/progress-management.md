@@ -1,8 +1,12 @@
 # Progress Management
 
-`PROGRESS.md`는 복잡한 Rhymework 프로젝트의 single source of truth다. Project Orchestration Mode 또는 장기 scoped feature에서만 사용한다. 한 줄 수정, 작은 bug fix, 단순 설명, 작은 문서 수정에는 만들지 않는다.
+새 작업의 장부는 `docs/plans/<번호>-<작업>/progress.md`이고, 파일 하나에 **그룹 섹션 하나**만 담는다. 프로젝트 전체의 마일스톤과 진척은 [work-documents.md](work-documents.md)의 `docs/ROADMAP.md`가 맡는다. 이 문서에서 `PROGRESS.md`는 그 작업의 장부를 뜻한다.
 
-## 기본 구조: 그룹
+루트 `PROGRESS.md`에 여러 그룹을 모으는 방식은 **이미 쓰고 있는 프로젝트의 진행 중인 그룹을 끝낼 때만** 쓴다. 아래에서 Groups 표와 아카이브 설명은 이 방식에만 해당하고, 그룹 섹션의 형식·상태·검증 규칙은 둘에 똑같이 적용된다. 그룹 ID는 두 방식을 통틀어 유일하며, 폴더 번호와 같게 붙이되(`001` → `G0001`) 이미 쓰인 번호면 다음 번호를 쓴다.
+
+`PROGRESS.md`는 복잡한 Rhymework 작업의 single source of truth다. Project Orchestration Mode 또는 장기 scoped feature에서만 사용한다. 한 줄 수정, 작은 bug fix, 단순 설명, 작은 문서 수정에는 만들지 않는다.
+
+## 그룹 구조
 
 Rhymework 실행 한 번(사용자 요청 하나)이 **그룹** 하나다. 그룹 ID는 `G0001`, `G0002`처럼 프로젝트 전체에서 증가하고, 완료된 그룹도 재사용하지 않는다. `PROGRESS.md`에는 **활성 그룹만** 남기고, 모든 Task가 DONE인 그룹은 `progress-archive/<Group>.md`로 옮긴다(아카이브 폴더는 PROGRESS.md 옆). 이렇게 하면 실행이 반복돼도 PROGRESS.md가 계속 커지지 않고, 지난 이력은 `rhymelog`로 본다.
 
@@ -53,18 +57,18 @@ Heading이 없는 예전 단일 목록 PROGRESS.md(legacy, `Overall Progress:` �
 
 ## 그룹 lifecycle과 helper
 
-`<skill>`은 rhymework 스킬 폴더다. 모든 명령은 `--root <project>` 또는 `--progress <path>`를 받으며, 생략하면 현재 디렉터리와 git root의 `PROGRESS.md`, `docs/PROGRESS.md`를 찾는다.
+`<skill>`은 rhymework 스킬 폴더다. 모든 명령은 `--root <project>` 또는 `--progress <path>`를 받으며, 생략하면 현재 디렉터리와 git root의 `PROGRESS.md`, `docs/PROGRESS.md`를 찾는다. 작업 폴더는 `docs/plans/`에서 함께 찾으며, 다른 위치면 `--plans <경로>`를 붙인다. `python3`가 없으면 `python`이나 `py -3`을 쓰고, 모두 없으면 같은 형식을 직접 쓰고 그 사실을 보고한다.
 
 | 시점 | 명령 |
 |---|---|
-| 새 rhymework 실행 시작(프로젝트 모드) | `python3 <skill>/scripts/rhyme.py new-group --title "<요약>" --request "<원 요청 한 줄>"` → 출력된 ID가 이번 실행의 그룹 |
-| 그룹 섹션 갱신 후 | `rhyme.py sync` (캐시·Groups 표 재생성) → `rhyme.py check` (stale·구조 오류면 종료 코드 1) |
-| 그룹의 모든 Task가 DONE(최종 보고 직전) | `rhyme.py archive` (DONE 그룹 전부, `-g G0003`로 지정 가능, `--dry-run` 지원) |
+| 새 rhymework 실행 시작(프로젝트 모드) | `python3 <skill>/scripts/rhyme.py new-work --name <작업> --title "<요약>" --request "<원 요청 한 줄>"` → 출력된 ID와 파일이 이번 실행의 장부. `qna.md` 폴더가 있으면 `--name` 대신 `--folder <번호>-<작업>` |
+| 그룹 섹션 갱신 후 | `rhyme.py sync` (캐시·Groups 표·완료일 재생성) → `rhyme.py check` (stale·구조 오류면 종료 코드 1) |
+| 루트 `PROGRESS.md`의 그룹이 모두 DONE(최종 보고 직전). 작업 폴더의 장부는 옮기지 않는다 | `rhyme.py archive` (DONE 그룹 전부, `-g G0003`로 지정 가능, `--dry-run` 지원) |
 | legacy 파일 전환 | `rhyme.py migrate --title "..."` |
-| 다음 ID 확인 | `rhyme.py next-id` (활성+아카이브 최대값 + 1) |
+| 다음 ID 확인 | `rhyme.py next-id` (활성·아카이브·작업 폴더·로드맵 번호의 최대값 + 1) |
 | 이력/현황 | `rhyme.py log …`(rhymelog), `rhyme.py overview …`(rhymeoverview) |
 
-- 재개(resume)할 때는 새 그룹을 만들지 않고, 사용자가 이어서 하라는 활성 그룹을 계속한다. 새 요청이면 새 그룹을 만든다. 이전 그룹이 BLOCKED/FAILED로 남아 있어도 새 그룹은 독립적으로 진행할 수 있다.
+- 재개(resume)할 때는 새 그룹을 만들지 않고, 사용자가 이어서 하라는 활성 그룹을 계속한다. 새 요청이면 새 작업 폴더를 만든다. 이전 그룹이 BLOCKED/FAILED로 남아 있어도 새 그룹은 독립적으로 진행할 수 있다.
 - 아카이브는 해당 그룹이 DONE이고 파일 전체가 유효할 때만 수행되며, 같은 이름의 아카이브 파일이 이미 있으면 거부한다. 아카이브 파일은 수정하지 않는다(회귀가 생기면 새 그룹에 새 Task로 만든다).
 - FAILED/BLOCKED가 남은 그룹은 아카이브하지 않고 PROGRESS.md에 남겨 `rhymeoverview`에 계속 보이게 한다. 사용자가 해당 Task를 범위에서 빼기로 하면 Decisions에 근거를 적고 행을 제거한 뒤 `sync`한다.
 
@@ -158,9 +162,9 @@ Task가 `BLOCKED`가 되어도 독립 READY task는 계속 진행한다. `Blocke
 
 새 Rhymework session이 프로젝트를 이어받으면 다음 순서로 읽는다.
 
-1. `AGENTS.md`
+1. `AGENTS.md`·`CLAUDE.md`, 있으면 `docs/ROADMAP.md`
 2. `PROGRESS.md` (`rhyme.py check`로 활성 그룹·READY 확인; legacy면 migrate)
-3. `docs/MASTER_PLAN.md`
+3. 작업 폴더의 `plan.md`와 `qna.md` (기존 프로젝트는 `docs/MASTER_PLAN.md`)
 4. 최신 `git status`와 diff
 5. 기록된 최신 test, deployment, smoke evidence
 6. `FAILED`, `BLOCKED`, `IN_PROGRESS`, `REVIEW` task
@@ -174,11 +178,12 @@ Task가 `BLOCKED`가 되어도 독립 READY task는 계속 진행한다. `Blocke
 - 필수 implementation
 - 필수 test, lint, typecheck, build 또는 동등 validation
 - integration validation
+- 독립 리뷰와 확인된 지적의 수정
 - 요청됐거나 필요한 target environment deployment
 - 요청됐거나 필요한 smoke test
 - documentation sync
 - known issues와 blockers 기록
 
-그룹이 DONE이 되면 최종 보고 직전에 `rhyme.py archive`로 아카이브하고 보고에 아카이브 경로를 적는다.
+작업이 DONE이 되면 최종 보고 직전에 `rhyme.py sync`로 완료일을 남기고 작업 폴더 경로를 보고한다. 루트 `PROGRESS.md`의 그룹이었으면 `rhyme.py archive`로 옮기고 아카이브 경로를 적는다.
 
 Target environment validation이 access 부족 때문에 불가능하면 관련 task를 `BLOCKED`로 유지하고 전체 progress를 정직하게 보고한다. 사용자가 요구를 바꾸지 않았다면 development deployment 요구를 local-only 증거로 대체하지 않는다.

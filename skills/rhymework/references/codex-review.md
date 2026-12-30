@@ -14,7 +14,7 @@ python3 <skill>/scripts/skill_config.py --project <repo> --get reviewer   # code
 - `claude`: Codex를 호출하지 않는다. 역할·handoff·산출물 디렉터리·diff 고정·프롬프트 작성(2–4단계)·판정·보고 형식은 같게 하되, 5단계 대신 reviewer 서브에이전트가 채운 프롬프트를 체크리스트로 삼아 직접 리뷰하고 `review.md`에 finding을 `source: reviewer`로 적는다. UI 리뷰의 화면 실행·스크린샷은 리더 또는 UI 검증 agent가 [ui-workflow.md](ui-workflow.md)대로 한다. 이 경우는 "대체 경로"가 아니라 설정에 따른 정상 경로이므로 "Codex 리뷰 미실행"으로 기록하지 않고 `reviewer=claude (출처)`를 기록한다.
 - 사용자가 대화에서 리뷰어를 지정하면 설정보다 우선한다.
 
-리뷰가 없는 Lightweight 작업에 리뷰를 새로 추가하지는 않는다. 기존 절차가 리뷰를 요구하는 곳의 리뷰어를 Codex 위임으로 바꾸는 것이다.
+Lightweight 작업에는 리뷰를 추가하지 않는다. 그 밖의 작업은 마지막에 [validation-and-deployment.md](validation-and-deployment.md)의 독립 리뷰를 1회 거친다. 이 문서는 절차가 리뷰를 요구하는 곳의 리뷰어를 Codex 위임으로 바꾸는 것이다.
 
 ## 역할
 

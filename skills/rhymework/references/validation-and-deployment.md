@@ -8,6 +8,24 @@ Task 배정 전에 실행할 명령, 환경, 관찰할 결과를 TEST_STRATEGY/T
 
 ## 독립 리뷰
 
+Lightweight를 제외한 모든 작업에 적용한다. 배포가 있으면 배포 전에 마친다.
+
+1. **요청**: 리뷰어는 설정 `reviewer`를 따른다. Claude Code에서는 [codex-review.md](codex-review.md)의 절차로, Codex에서는 구현하지 않은 새 서브에이전트로 진행한다. 원래 요청, `qna.md`의 결정과 완료 조건, 계획, 전체 diff, 검증 출력을 준다. 구현자의 설명은 넣더라도 검증되지 않은 주장으로 표시한다. 리뷰어는 파일을 수정하지 않는다.
+2. **확인 항목**: 완료 조건별 충족 여부와 근거, 요구사항 누락, 버그, 빠진 예외(빈 값·경계값·실패·권한·동시 실행·기존 데이터 중 해당하는 것), 유지하기로 한 동작의 변경, 빠진 테스트. 지적마다 파일·줄과 재현 상황을 적게 한다.
+3. **판단**: 리더가 코드나 테스트로 사실인지 확인한다. 오탐은 근거를 남기고 닫는다. 범위를 넓히는 제안은 고치지 않고 사용자에게 알린다.
+4. **수정**: 실제 문제를 고치고 영향받은 검증을 다시 실행한다. 버그는 가능하면 실패하는 테스트를 먼저 만든다. 데이터·보안·계약에 영향을 주는 수정이 있었을 때만 고친 부분을 1회 다시 리뷰하고, 그 뒤에 남은 문제는 Known Issues로 보고한다.
+5. **기록**: 지적과 처리 결과를 `review.md`(Scoped feature는 `plan.md`의 `## 리뷰`)에 적고 대화에도 요약한다. codex-review.md의 산출물 디렉터리에 남는 같은 이름의 `review.md`는 원본 판정 기록이며, 작업 폴더의 문서에서 링크한다.
+
+### 규칙 기록
+
+실제로 수정한 지적 중 **다시 일어날 수 있고, 이 프로젝트에 특화됐으며, 코드만 봐서는 알기 어려운 것**만 남긴다. 일회성 실수나 일반 상식은 남기지 않는다.
+
+- 테스트·린트·타입으로 막을 수 있으면 그것으로 막고 문장 규칙은 추가하지 않는다.
+- 아니면 프로젝트의 기존 지침 파일(CLAUDE.md 또는 AGENTS.md)에 한 줄로 추가한다. 비슷한 규칙이 있으면 새로 쓰지 않고 그것을 다듬는다. 다른 기존 내용은 바꾸지 않는다.
+- 지침 파일이 없으면 만들지 않고 추가할 문구를 최종 보고에서 제안한다. 전역 지침은 고치지 않는다.
+
+### 위험 영역
+
 기존 여러 화면 UI 작업의 독립 리뷰를 유지한다. Authentication/Authorization, RBAC/IAM/IRSA, raw script execution, network policy, compiler/state machine, DB migration, infrastructure는 위험에 맞는 별도 reviewer를 둔다. ADVANCED/high 후보로 구현했다면 별도 ADVANCED/high reviewer, 프로젝트 전체 최종 리뷰는 PREMIUM/high를 우선하되 실제 모델 지원을 따른다.
 
 Claude Code에서 실행할 때 모든 독립 리뷰는 설정 `reviewer`를 따른다. `codex`(기본)이면 [codex-review.md](codex-review.md)에 따라 reviewer 서브에이전트가 Codex에 위임하고 결과를 검증해 보고한다. `claude`이면 구현자와 다른 Claude reviewer 서브에이전트가 같은 체크리스트로 직접 리뷰한다. 위의 tier 권장은 Codex effort(high, CRITICAL은 xhigh 가능)와 reviewer 서브에이전트 선택에 적용한다. 리뷰 산출물 경로, 사용한 리뷰어, verdict를 검증 증거로 남긴다.
@@ -41,6 +59,7 @@ Credential 없음, AWS 권한 부족, cluster 접근/VPN/외부 승인/secret �
 - Overall Progress: 계산 방식과 수치.
 - Completed / Not Completed: 기능과 blocker.
 - Validation Results: 명령과 실제 결과/증거.
+- Review Result: 리뷰어, 지적별 판단과 처리, 추가한 테스트·규칙.
 - Deployment Result / Smoke Test Result: target·revision·결과 또는 미실행 사유.
 - Known Issues: 남은 위험과 영향.
 - Important Files: 계획, progress, 검증 기록, setup guide.

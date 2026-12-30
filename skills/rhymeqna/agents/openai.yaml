@@ -1,0 +1,7 @@
+interface:
+  display_name: "rhymeqna"
+  short_description: "한 번에 하나씩 질문해 요구사항을 확정하고 문서로 기록"
+  default_prompt: "$rhymeqna 이 작업의 요구사항을 한 번에 하나씩 질문해서 확정하고, 질문과 답을 문서로 기록해줘. 구현은 하지 마."
+
+policy:
+  allow_implicit_invocation: false

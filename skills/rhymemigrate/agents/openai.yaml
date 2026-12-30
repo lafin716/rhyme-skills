@@ -1,0 +1,7 @@
+interface:
+  display_name: "rhymemigrate"
+  short_description: "기존 계획·진척 문서를 작업별 폴더와 로드맵 구조로 전환"
+  default_prompt: "$rhymemigrate 이 프로젝트의 기존 계획·진척 문서를 조사해서 새 문서 구조로 옮기는 안을 보여주고, 승인하면 전환해줘."
+
+policy:
+  allow_implicit_invocation: false

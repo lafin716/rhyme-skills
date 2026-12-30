@@ -2,8 +2,9 @@
 name: rhymelog
 description: rhymework가 PROGRESS.md와 progress-archive/에 남긴 그룹(G0001…)의 전체 이력을 상태별로 조회한다. 아카이브된 그룹까지 포함해 그룹·Task 상태와 진척률을 보여 준다. "/rhymelog", "rhymework 이력", "지난 그룹 로그", "오류난 그룹만 보여줘", "rhymelog -c 0001" 같은 요청에 사용.
 argument-hint: "[-c 마스크 | -s 상태] [-g G0001] [-n N] [--since YYYY-MM-DD] [--json]"
+disable-model-invocation: true
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # rhymelog — rhymework 그룹 이력 조회
@@ -24,7 +25,7 @@ rhymework 스킬의 helper를 그대로 호출한다. 아래 순서로 처음 �
 python3 <rhyme.py> log $ARGUMENTS
 ```
 
-PROGRESS.md는 현재 폴더·git 루트의 `PROGRESS.md` 또는 `docs/PROGRESS.md`에서 찾는다. 다른 위치면 `--progress <경로>` 또는 `--root <프로젝트>`를 붙인다.
+PROGRESS.md는 현재 폴더·git 루트의 `PROGRESS.md` 또는 `docs/PROGRESS.md`에서 찾는다. 작업 폴더의 `docs/plans/<번호>-<작업>/progress.md`도 함께 읽는다. 다른 위치면 `--progress <경로>`, `--root <프로젝트>`, `--plans <작업 폴더 위치>`를 붙인다. `python3`가 없으면 `python`이나 `py -3`을 쓴다.
 
 ## 상태 필터
 

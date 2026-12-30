@@ -1,13 +1,15 @@
 ---
 name: rhymework
-description: Autonomously scope and deliver software build requests, including /rhymework (Claude Code) or $rhymework (Codex). Infer planning, PROGRESS.md, task dependencies, model routing, parallel agents and target validation from the requested outcome and repository, even when the user only says build it. Preserves UI verification and lightweight small edits.
+description: Autonomously scope and deliver software build requests, including /rhymework (Claude Code) or $rhymework (Codex). Infer planning, PROGRESS.md, task dependencies, model routing, parallel agents and target validation from the requested outcome and repository, even when the user only says build it. Reviews finished work independently, fixes confirmed gaps and records reusable rules. Runs only when invoked directly or handed off by kickoff.
+argument-hint: "<작업 내용 | qna.md·plan.md 경로>"
+disable-model-invocation: true
 metadata:
-  version: "1.2.0"
+  version: "2.0.0"
 ---
 
 # Rhymework
 
-사용자의 목표를 **계획 → 독립 영역 구현 → 리더 통합 → 독립 리뷰 → 실제 환경 검증**으로 완성한다. 복잡한 작업의 리더는 Lead Architect + Project Manager + Agent Orchestrator다. 기존 UI·이미지 워크플로도 유지한다.
+사용자의 목표를 **완료 조건 → 계획 → 독립 영역 구현 → 리더 통합·검증 → 독립 리뷰 → 확인된 문제 수정 → 실제 환경 검증 → 규칙 기록**으로 완성한다. 복잡한 작업의 리더는 Lead Architect + Project Manager + Agent Orchestrator다. 기존 UI·이미지 워크플로도 유지한다.
 
 ## Claude Code 실행 환경
 
@@ -18,7 +20,7 @@ Claude Code에서 실행할 때만 적용한다(Codex에서는 이 절을 건너
 - Codex 네이티브 서브에이전트 지시는 현재 Claude Code가 노출하는 `Agent` 도구(구버전에서는 `Task`)에 대응한다. 설치된 역할을 확인하고, 같은 역할이 없으면 사용 가능한 범용 에이전트에 executor/reviewer 등의 책임을 명시한다. 같은 파일의 동시 작성자는 하나이며, 구현자와 리뷰어를 분리한다. 서브에이전트가 없으면 순차 수행하고 그 한계를 기록한다.
 - `executor`, `architect`, `critic` 등은 작업 책임이다. Codex 전용 `agent_type`, `fork_turns`, `functions.exec`, `collaboration.*`를 Claude에 실제 존재하는 도구/인자로 가정하지 않는다. 읽기·쓰기·검색·셸·진척 도구도 현재 제공되는 도구를 사용한다.
 - 모델은 기본적으로 현재 Claude 모델을 상속한다. 작업 난이도와 모델 선택을 기록하되, 별도 선택이 필요하고 실제 지원될 때만 Claude 모델을 사용한다. 참고 문서의 Luna/Terra/Sol/Astra와 GPT 모델명은 논리적 tier 예시이지 Claude의 실행 모델명이 아니다. 지원하지 않는 reasoning effort 인자를 전달하거나 전역 모델 설정을 바꾸지 않는다.
-- OMX/team/tmux 런타임은 실제 설치·사용 가능할 때만 사용한다. 필수가 아니며 없으면 네이티브 서브에이전트나 직접 실행으로 같은 소유권·검증 절차를 수행한다. 계획 위치는 기존 저장소 관례를 우선하고, OMX를 사용하지 않는 저장소에서는 `docs/plans/`를 사용한다.
+- OMX/team/tmux 런타임은 실제 설치·사용 가능할 때만 사용한다. 필수가 아니며 없으면 네이티브 서브에이전트나 직접 실행으로 같은 소유권·검증 절차를 수행한다. 계획 위치는 기존 저장소 관례를 우선하고, 없으면 [work-documents.md](references/work-documents.md)의 `docs/plans/<번호>-<작업>/`을 사용한다.
 - **스킬 설정(`.config`)을 먼저 읽는다.** 작업 시작 시 `python3 <skill>/scripts/skill_config.py --project <repo>`로 설정값을 확인한다(아래 "스킬 설정" 절).
 - **리뷰어는 설정 `reviewer`를 따른다.** 계획·아키텍처 검토, Task 코드 리뷰, UI 리뷰, 통합·최종 리뷰 등 이 스킬의 모든 리뷰에 적용한다.
   - `reviewer=codex`(기본): 구현자와 다른 reviewer 서브에이전트가 상세 프롬프트를 만들어 `codex exec`로 1차 리뷰를 받고, 지적을 직접 검증해 리더에게 정리해 보고한다. 리뷰가 필요할 때 [codex-review.md](references/codex-review.md)를 읽는다. Codex를 쓸 수 없거나 코드 외부 전송이 금지되면 Claude reviewer로 대체하고 그 사실을 기록한다.
@@ -49,11 +51,12 @@ Claude Code에서 실행할 때만 적용한다(Codex에서는 이 절을 건너
 - 인자가 없으면 현재 미완료 목표를 사용하고, 목표도 없으면 한 번만 간결히 묻는다.
 - 계획만 요청하면 계획에서 끝낸다. 채팅만 요청하면 파일을 만들지 않는다. 구현까지 요청했다면 계획 후 승인된 범위에서 계속 실행한다.
 - 적용되는 AGENTS.md, 사용자 범위, 기존 변경·저장 데이터·공개 인터페이스를 보존한다. 기존 커밋·배포 정책을 따르며 요청 범위를 확대하지 않는다.
+- kickoff에서 넘겨받았으면 전달된 결정, 제외 범위, 완료 조건, 진행 방식을 그대로 쓰고 다시 묻거나 처음부터 계획하지 않는다. 계획 확인이 필요하다고 전달됐으면 `plan.md`를 승인받은 뒤 구현한다. goal과 함께 진행하기로 했으면 계획까지 마친 뒤 `/goal` 문구를 보여주고, 사용자가 입력할 때까지 구현하지 않는다.
 - 이미 위임받은 하위 에이전트는 자기 Task만 수행한다. 재계획·재위임·최종 승인은 리더에게 보고한다.
 
 ## 1. 상태 확인과 실행 규모 선택
 
-먼저 저장소, 기존 계획·진행 문서, 구현, 테스트, 디자인, 사용 가능한 도구·역할을 확인한다. 목표와 관찰 가능한 완료 기준을 짧게 알린다. 실제 UI 변경이면 현재 화면도 확인한다.
+먼저 저장소, 기존 계획·진행 문서, 구현, 테스트, 디자인, 사용 가능한 도구·역할을 확인한다. 요구사항마다 번호(AC1, AC2…)와 확인 방법을 붙인 완료 조건을 정해 짧게 알리고, 모두 충족할 때까지 진행한다. `/goal` 설정 여부와 관계없이 적용한다. 실제 UI 변경이면 현재 화면도 확인한다.
 
 | 모드 | 선택 기준 | 실행 방식 |
 |---|---|---|
@@ -67,7 +70,7 @@ Claude Code에서 실행할 때만 적용한다(Codex에서는 이 절을 건너
 
 예: “EKS에서 회사 공용 k6 부하테스트 플랫폼 MVP를 만들어줘”만으로도 실행 관리·UI/API·k6 실행·인프라 등 필요한 경계를 조사하고 프로젝트 모드를 선택한다. 실제 범위는 기존 구현과 MVP 목표에 맞춰 정하며 이미 있는 컴포넌트를 불필요하게 다시 만들지 않는다. 반대로 “버튼 하나 만들어줘”는 작은 작업으로 유지한다. 합리적인 가정과 선택한 모드를 짧게 알리고 진행한다. 핵심 제품 목적이 전혀 없는 요청만 필요한 정보를 묻고, 계획만/코드만/배포 금지 등 사용자의 명시적 제한을 우선한다.
 
-Scoped feature의 계획 위치는 기존 관례 → 쓰기 가능한 `.omx/plans/<task>-plan.md` → `docs/plans/<task>-plan.md` 순이다. 경로 제한 시 허용된 위치나 채팅을 사용한다. 목표·범위·유지할 동작·소유권·공통 계약·선행 의존성·검증을 포함한다. 아키텍처/다수 요구사항 계획은 별도 architect/critic 검토 후 구현한다.
+Scoped feature와 프로젝트 모드에서는 [work-documents.md](references/work-documents.md)를 읽고 문서 위치·형식과 로드맵 갱신을 따른다. Scoped feature의 계획 위치는 기존 관례(OMX를 쓰는 저장소는 `.omx/plans/`) → `docs/plans/<번호>-<작업>/plan.md` 순이다. 경로 제한 시 허용된 위치나 채팅을 사용한다. 목표·범위·유지할 동작·소유권·공통 계약·선행 의존성·검증을 포함한다. 아키텍처/다수 요구사항 계획은 별도 architect/critic 검토 후 구현한다.
 
 ## 2. 프로젝트 실행
 
@@ -77,8 +80,8 @@ Scoped feature의 계획 위치는 기존 관례 → 쓰기 가능한 `.omx/plan
 
 SPAWN은 현재 도구가 허용하고 병렬 실행 이익이 있을 때 적용한다. 그렇지 않으면 동일한 소유권 묶음을 순차 수행하고 실제 실행 방식과 제한을 기록한다.
 
-- 구현 전에 MASTER_PLAN·ARCHITECTURE·계약과 Task Graph를 정한다. PROGRESS.md가 Task 상태의 Single Source of Truth다.
-- PROGRESS.md는 **그룹** 단위다: 새 요청(실행)마다 `python3 <skill>/scripts/rhyme.py new-group --title … --request …`로 그룹(`G0001`…)을 만들고 그 그룹 섹션에 Task를 쓴다. 재개는 기존 활성 그룹을 이어간다. legacy 단일 목록 파일이면 먼저 `rhyme.py migrate`. 섹션 갱신 후 `rhyme.py sync`, 그룹의 모든 Task가 DONE이면 최종 보고 전 `rhyme.py archive`로 `progress-archive/<Group>.md`에 옮긴다. 이력은 `/rhymelog`, 현황은 `/rhymeoverview`.
+- 구현 전에 MASTER_PLAN·ARCHITECTURE·계약과 Task Graph를 정한다. 작업 폴더의 `progress.md`(이하 PROGRESS)가 Task 상태의 Single Source of Truth다. 전역 `docs/ROADMAP.md`에는 작업 단위 상태와 링크만 둔다.
+- 새 요청(실행)마다 `python3 <skill>/scripts/rhyme.py new-work --name <작업> --title … --request …`로 작업 폴더의 `progress.md`(그룹 `G0001`… 하나)를 만들고 Task를 쓴다. `qna.md` 폴더가 이미 있으면 `--name` 대신 `--folder <번호>-<작업>`을 쓴다. 갱신 후 `rhyme.py sync`. 완료돼도 옮기지 않는다. 재개는 그 작업의 장부를 이어가며, 루트 `PROGRESS.md`에 진행 중인 그룹이 있으면 그 파일에서 끝낸다. 이력은 `/rhymelog`, 현황은 `/rhymeoverview`.
 - 리더는 아키텍처·계획·계약·의존성·배정·리뷰·통합·충돌 해결·진척·최종 검증을 소유한다. 독립 구현은 소유 범위를 묶어 보통 2–4개 agent에 배정한다. Task 하나마다 새 agent를 만들지 않는다.
 - 완료된 dependency를 가진 READY Task만 실행한다. 같은 파일의 동시 작성자는 하나다. 기본적으로 리더만 PROGRESS·계획·공유 계약을 쓴다. 하위 에이전트의 상태 이벤트도 리더가 반영한다.
 - `TODO → IN_PROGRESS → REVIEW → DONE`; 외부 요인으로 진행 불가 시 BLOCKED, 수정·승격·재시도를 소진한 실제 실패는 FAILED(`FAIL: ` 증거). FAILED에 의존한 Task는 READY가 아니다. 구현만 끝났으면 REVIEW다. 해당 검증 성공과 증거 없이는 DONE이 아니다. 통합·필요한 배포·Smoke Test·문서 갱신도 Task로 추적한다.
@@ -92,7 +95,9 @@ Scoped feature의 난이도 결정, 첫 위임 또는 실패 승격 시 [agent-m
 
 모드와 관계없이 위임할 때 [task-handoff.md](templates/task-handoff.md)의 역할·요구사항·소유권·입출력·검증·완료 기준을 전달한다. Scoped feature는 존재하는 계획/디자인 경로만 전달하고 handoff 때문에 PROGRESS나 MASTER_PLAN을 새로 만들지 않는다.
 
-## 4. 통합·검증·배포
+## 4. 통합·리뷰·검증·배포
+
+Lightweight를 제외한 모든 작업은 구현과 로컬 검증이 끝나면 [validation-and-deployment.md](references/validation-and-deployment.md)의 독립 리뷰를 1회 거친다. 요구사항 누락·버그·빠진 예외를 찾고, 사실로 확인된 것만 고쳐 다시 검증한 뒤, 재발할 수 있는 것만 규칙으로 남긴다.
 
 실제 UI·이미지를 변경할 때만 [ui-workflow.md](references/ui-workflow.md)를 반드시 읽는다. 기존 이미지 확인·출처·디자인 일관성·독립 리뷰·실제 UI 조작·여러 화면 크기의 스크린샷 검증을 적용한다.
 
@@ -102,6 +107,6 @@ Scoped feature의 난이도 결정, 첫 위임 또는 실패 승격 시 [agent-m
 
 ## 5. 종료와 보고
 
-필수 구현·테스트·빌드·통합·요청된 target 검증·Smoke Test·문서 동기화가 충족돼야 완료다. 해당하지 않는 단계는 이유를 기록한다. 누락되거나 BLOCKED/FAILED인 필수 작업이 있으면 100%/완료를 선언하지 않는다.
+모든 완료 조건과 필수 구현·테스트·빌드·통합·독립 리뷰 지적 처리·요청된 target 검증·Smoke Test·문서 동기화가 충족돼야 완료다. 해당하지 않는 단계는 이유를 기록한다. 누락되거나 BLOCKED/FAILED인 필수 작업이 있으면 100%/완료를 선언하지 않는다.
 
-milestone마다 결과·진행 중 영역·blocker를 짧게 알린다. 최종 보고는 사용자 언어로 Group(ID·진척률·아카이브 경로), Overall Progress, Completed, Not Completed, Validation Results, Deployment Result, Smoke Test Result, Known Issues, Important Files, How to Continue를 포함한다. 개발환경 가이드가 있으면 경로를 명시한다. 작은 작업은 해당 항목만 간결히 보고한다.
+milestone마다 결과·진행 중 영역·blocker를 짧게 알린다. 최종 보고는 사용자 언어로 Group(ID·진척률·작업 폴더), Overall Progress, Completed, Not Completed, Validation Results, Review Result(리뷰어, 지적별 처리와 추가한 규칙), Deployment Result, Smoke Test Result, Known Issues, Important Files, How to Continue를 포함한다. 개발환경 가이드가 있으면 경로를 명시한다. 작은 작업은 해당 항목만 간결히 보고한다.

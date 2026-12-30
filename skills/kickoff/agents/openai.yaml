@@ -1,0 +1,7 @@
+interface:
+  display_name: "kickoff"
+  short_description: "작업을 파악해 진행 방식을 추천하고 인터뷰·구현으로 연결"
+  default_prompt: "$kickoff 이 작업을 파악해서 어떻게 진행할지 추천하고, 확인받은 뒤 필요한 인터뷰나 구현으로 이어서 진행해줘."
+
+policy:
+  allow_implicit_invocation: false

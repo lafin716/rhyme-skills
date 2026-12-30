@@ -14,7 +14,7 @@
 {{isolated data, limits, teardown}}
 
 ## Review
-{{risk-based reviewer independent of implementer}}
+{{reviewer independent of implementer; acceptance criteria, missing requirements, bugs, unhandled cases}}
 
 ## Evidence and Gaps
 {{timestamp, revision/snapshot, exit/results, evidence paths, blocked checks; do not store secrets}}

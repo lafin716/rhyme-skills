@@ -4,7 +4,7 @@ Create this file only if the project has no AGENTS.md. Otherwise merge necessary
 
 ## Sources and Commands
 
-- Read PROGRESS.md, docs/MASTER_PLAN.md, docs/ARCHITECTURE.md and task-specific documents before work; follow mapped existing paths when different.
+- Read docs/ROADMAP.md (if present), the current work folder under docs/plans/ (qna.md, plan.md, progress.md), docs/ARCHITECTURE.md and task-specific documents before work; follow mapped existing paths when different.
 - Project build/test commands: {{verified commands}}.
 - Target environment and setup guide: {{actual path or justified N/A}}.
 

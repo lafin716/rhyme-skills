@@ -67,11 +67,11 @@ Reason: Scenario DSL and distributed k6 execution contract affect backend and in
 
 ## Review 분리
 
-위험 task는 구현과 review를 분리한다. Reviewer에게 plan, contract, diff summary, validation evidence, 남은 불확실성을 전달한다. Reviewer는 bug, missing test, security risk, contract violation, race condition, integration issue, operational risk를 찾는다. Leader가 요청하지 않은 한 처음부터 코드를 다시 작성하지 않는다.
+Lightweight를 제외한 모든 작업은 마지막에 [validation-and-deployment.md](validation-and-deployment.md)의 독립 리뷰를 1회 거친다. 위험 task는 그와 별도로 해당 task 단계에서도 구현과 review를 분리한다. Reviewer에게 plan, contract, diff summary, validation evidence, 남은 불확실성을 전달한다. Reviewer는 bug, missing test, security risk, contract violation, race condition, integration issue, operational risk를 찾는다. Leader가 요청하지 않은 한 처음부터 코드를 다시 작성하지 않는다.
 
 Claude Code에서는 설정 `reviewer=codex`(기본)이면 reviewer가 Codex에 1차 리뷰를 위임하고 결과를 검증한다([codex-review.md](codex-review.md)). 구현 모델과 리뷰 모델이 달라 독립성이 높아진다. `reviewer=claude`이면 구현자와 다른 Claude reviewer 서브에이전트가 직접 리뷰한다.
 
-다음 영역은 독립 review를 요구한다.
+다음 영역은 task 단계의 독립 review도 요구한다.
 
 - authentication, authorization, IAM, IRSA, RBAC, network policy
 - raw script execution 또는 user-supplied execution

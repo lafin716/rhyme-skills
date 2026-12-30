@@ -6,7 +6,10 @@
 
 | Skill | 설명 |
 |-------|------|
-| [rhymework](skills/rhymework/SKILL.md) | 소프트웨어 빌드 요청을 자율적으로 계획·분해·병렬 실행·검증까지 수행 — Claude Code에서는 리뷰를 Codex CLI(기본) 또는 Claude reviewer에 맡기고 서브에이전트가 검증 — `.config`로 리뷰어 지정 (`/rhymework`) |
+| [kickoff](skills/kickoff/SKILL.md) | 작업을 파악해 진행 방식을 추천하고, 확인받은 뒤 인터뷰나 구현으로 연결 (`/kickoff <작업>`) |
+| [rhymeqna](skills/rhymeqna/SKILL.md) | 한 번에 하나씩 질문해 요구사항을 확정하고 `qna.md`로 기록 (`/rhymeqna <작업>`) |
+| [rhymework](skills/rhymework/SKILL.md) | 소프트웨어 빌드 요청을 자율적으로 계획·분해·병렬 실행·검증하고, 독립 리뷰로 누락·버그를 고친 뒤 재발할 문제는 규칙으로 기록 — Claude Code에서는 리뷰를 Codex CLI(기본) 또는 Claude reviewer에 맡기고 서브에이전트가 검증 — `.config`로 리뷰어 지정 (`/rhymework`) |
+| [rhymemigrate](skills/rhymemigrate/SKILL.md) | 기존 계획·진척 문서를 작업별 폴더와 로드맵 구조로 전환 (`/rhymemigrate`, 프로젝트마다 한 번) |
 | [upload-git](skills/upload-git/SKILL.md) | 작업 트리 수정사항을 검토해 비밀 값·산출물을 거르고, 검증 후 논리 단위로 커밋·푸시 (`/upload-git`) |
 | [make-release](skills/make-release/SKILL.md) | 커밋·검증 → 버전 파일 일괄 갱신 → 태그 푸시 → Release 워크플로 대기 → 릴리즈 노트 작성·공개 (`/make-release [버전\|patch\|minor\|major]`) |
 | [show-link](skills/show-link/SKILL.md) | 스크린샷·파일을 갤러리로 띄워 localhost·LAN·Tailscale 링크로 공유 (`/show-link`, macOS·Linux, `python3` 필요) |
@@ -16,6 +19,19 @@
 | [task-run](skills/task-run/SKILL.md) | `QUEUE.md`에 모아 둔 작업을 한 번에 구현·검증하고 끝난 항목과 준비 자료를 지워 큐 비우기 — 실패 항목은 이유와 함께 남김 (`/task-run [ID…]`) |
 | [rhymelog](skills/rhymelog/SKILL.md) | rhymework 그룹(G0001…) 전체 이력을 아카이브까지 포함해 상태별로 조회 — `-c` 비트 마스크(시작전·실행중·완료·홀딩·오류, 예: `-c 0001` = 오류만) 또는 `-s e,h` (`/rhymelog [-c 마스크]`) |
 | [rhymeoverview](skills/rhymeoverview/SKILL.md) | 현재 rhymework 그룹들의 상태·진척률·READY Task 요약 — 기본은 완료 제외(`11011`), `-c`/`-s`로 조건 조회 (`/rhymeoverview [-c 마스크]`) |
+
+모든 스킬은 직접 호출할 때만 실행된다(Claude Code `/<skill>`, Codex `$<skill>`). `kickoff`는 확인받은 뒤 `rhymeqna`와 `rhymework`로 이어지고, `release-show`·`task-run`·`rhymelog`·`rhymeoverview`·`rhymemigrate`도 다른 스킬의 파일을 읽으므로 함께 설치한다.
+
+## 작업 흐름
+
+```text
+/kickoff <작업>
+  ├─ 작고 명확함      → 바로 실행
+  ├─ 요구사항이 모호함 → rhymeqna 인터뷰 → 진행 방식 다시 판단
+  └─ 요구사항이 명확함 → rhymework (필요하면 /goal 문구 제안)
+```
+
+문서는 작업별로 `docs/plans/<번호>-<작업>/`(`qna.md`·`plan.md`·`progress.md`·`review.md`)에, 프로젝트 전체 마일스톤은 `docs/ROADMAP.md`에 남긴다. 형식은 [work-documents.md](skills/rhymework/references/work-documents.md)를 참고한다. 기존 프로젝트는 `/rhymemigrate`로 전환할 수 있고, 전환하지 않아도 루트 `PROGRESS.md`와 `progress-archive/`는 계속 조회된다.
 
 ## 스킬 설정 (`.config`)
 
@@ -63,7 +79,7 @@ npx skills@latest add lafin716/rhyme-skills -a <agent>  # claude-code, cursor, o
 업데이트:
 
 ```bash
-npx skills@latest update -g upload-git show-link show-dev make-release release-show rhymework rhymelog rhymeoverview task-queue task-run  # 이 저장소 스킬만
+npx skills@latest update -g upload-git show-link show-dev make-release release-show rhymework rhymelog rhymeoverview task-queue task-run kickoff rhymeqna rhymemigrate  # 이 저장소 스킬만
 npx skills@latest update -g                                               # 전역 스킬 전부
 ```
 

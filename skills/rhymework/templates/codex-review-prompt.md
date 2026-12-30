@@ -49,6 +49,7 @@ You are an independent senior code reviewer. Another agent implemented this chan
 5. Security: injection (SQL/shell/template/path), authn/authz gaps, secrets in code/logs, unsafe deserialization, SSRF, overly broad permissions.
 6. Tests: do the tests actually exercise the new behavior and failure paths, or only the happy path? Name the missing test cases.
 7. Integration: impact on other modules, migrations order, config/env changes, backward compatibility.
+8. Requirement coverage: go through every acceptance criterion and decision ID; report each as met or missing with evidence. Report requested behavior that was not implemented, behavior that was supposed to stay unchanged but changed, and unhandled cases (empty, boundary, failure, permission, concurrency, existing data) that apply.
 
 ## Checklist — risk areas (include only those that apply)
 

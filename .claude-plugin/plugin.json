@@ -1,7 +1,7 @@
 {
   "name": "rhyme-skills",
-  "version": "0.8.1",
-  "description": "lafin716's agent skills: autonomous build orchestration with grouped progress history (rhymework, rhymelog, rhymeoverview), commit & push (upload-git), release automation (make-release), screenshot sharing links (show-link), Tailscale dev-server access (show-dev), release-then-dev-server (release-show) and a deferred task queue (task-queue, task-run).",
+  "version": "0.9.0",
+  "description": "lafin716's agent skills: work intake and routing (kickoff), requirements interview (rhymeqna), project document migration (rhymemigrate), autonomous build orchestration with grouped progress history (rhymework, rhymelog, rhymeoverview), commit & push (upload-git), release automation (make-release), screenshot sharing links (show-link), Tailscale dev-server access (show-dev), release-then-dev-server (release-show) and a deferred task queue (task-queue, task-run).",
   "author": {
     "name": "lafin716",
     "url": "https://github.com/lafin716"
@@ -24,7 +24,10 @@
     "history"
   ],
   "skills": [
+    "./skills/kickoff",
+    "./skills/rhymeqna",
     "./skills/rhymework",
+    "./skills/rhymemigrate",
     "./skills/upload-git",
     "./skills/make-release",
     "./skills/show-link",
