@@ -4,7 +4,7 @@ description: 앱/화면 스크린샷(또는 이미지·동영상·파일)을 갤
 argument-hint: "[보여 줄 화면·파일 (생략 시 직전 작업 화면)]"
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # show-link — 스크린샷을 찍어 링크로 보여 주기

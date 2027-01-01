@@ -31,7 +31,11 @@ print("TS_IP=%s" % shlex.quote(ips[0] if ips else ""))
 
 lan_ip() {
   local ip=""
-  command -v ipconfig >/dev/null 2>&1 && ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+  case "$(uname -s)" in
+    Darwin) ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true) ;;
+    # Windows(Git Bash)의 ipconfig는 이름만 같은 다른 명령이다. UDP connect는 패킷을 보내지 않고 기본 경로의 로컬 주소만 정한다.
+    MINGW*|MSYS*|CYGWIN*) ip=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 80)); print(s.getsockname()[0], end="")' 2>/dev/null || true) ;;
+  esac
   [[ -z $ip ]] && command -v ip >/dev/null 2>&1 && ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}' || true)
   [[ -z $ip ]] && ip=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
   printf '%s' "$ip"
@@ -56,7 +60,7 @@ case "$cmd" in
       local label=$1 host=$2; shift 2
       local body code
       body=$(mktemp)
-      code=$(curl -s -o "$body" -w '%{http_code}' --max-time 15 "$@" "http://$host:$port$path" || echo 000)
+      code=$(curl -s -o "$body" -w '%{http_code}' --max-time 15 "$@" "http://$host:$port$path" || true)
       if grep -qiE 'Blocked request|Invalid Host header|DisallowedHost|Invalid HTTP_HOST|Blocked hosts?:|is not allowed|allowedHosts|allowedDevOrigins' "$body"; then
         echo "$label: BLOCKED (http $code) — $(grep -oiE 'Blocked request[^<]{0,120}|Invalid Host header|Invalid HTTP_HOST header[^<]{0,80}|Blocked hosts?:[^<]{0,80}' "$body" | head -1)"
         fail=1

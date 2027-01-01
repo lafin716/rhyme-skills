@@ -4,7 +4,7 @@ description: 현재 저장소의 개발 서버를 0.0.0.0에 띄워 휴대폰·�
 argument-hint: "[앱 경로·스크립트 이름·포트 (선택)]"
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # show-dev — 개발 서버를 외부 접속 주소로 열기

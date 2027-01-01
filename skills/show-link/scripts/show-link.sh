@@ -99,11 +99,13 @@ if ! running; then
 fi
 curl -sf -o /dev/null "http://127.0.0.1:$PORT/$NAME/" || { echo "server not responding (see $LOG)" >&2; exit 1; }
 
-# 주소 수집 (macOS·Linux)
+# 주소 수집 (macOS·Linux·Windows Git Bash)
 LAN=""
-if command -v ipconfig >/dev/null 2>&1; then
-  LAN=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-fi
+case "$(uname -s)" in
+  Darwin) LAN=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true) ;;
+  # Windows(Git Bash)의 ipconfig는 이름만 같은 다른 명령이다. UDP connect는 패킷을 보내지 않고 기본 경로의 로컬 주소만 정한다.
+  MINGW*|MSYS*|CYGWIN*) LAN=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("1.1.1.1", 80)); print(s.getsockname()[0], end="")' 2>/dev/null || true) ;;
+esac
 if [[ -z $LAN ]] && command -v ip >/dev/null 2>&1; then
   LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}' || true)
 fi
